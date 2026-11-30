@@ -62,3 +62,38 @@ jobs:
         terraform_version: 1.6.0
     - name: Validate configuration using example files
       run: .github/workflows/ci-validation/terraform-validation
+
+  validate_susemanager_ci_config:
+    name: Validate susemanager-ci configurations
+    runs-on: ubuntu-latest
+    env:
+      FEILONG_VERSION: 0.0.10
+      FEILONG_SHA256: f1c378b5f885b35be38bf4618769dbdb773b7bb3b4b16d13a6e6b99f42e5215c
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      with:
+        fetch-depth: 1
+    - name: Checkout susemanager-ci
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      with:
+        repository: SUSE/susemanager-ci
+        ref: master
+        path: susemanager-ci
+        fetch-depth: 1
+        persist-credentials: false
+    - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 #v2.0.2
+      with:
+        tofu_version: 1.10.7
+        tofu_wrapper: false
+    - name: Install the feilong provider (not published in the registry at this version)
+      run: |
+        mirror_dir="$RUNNER_TEMP/providers/registry.opentofu.org/bischoff/feilong/${FEILONG_VERSION}/linux_amd64"
+        archive="$RUNNER_TEMP/feilong.tar.gz"
+        mkdir -p "$mirror_dir"
+        curl -fsSL -o "$archive" "https://github.com/Bischoff/terraform-provider-feilong/releases/download/v${FEILONG_VERSION}/terraform-provider-feilong_${FEILONG_VERSION}_linux_amd64.tar.gz"
+        echo "${FEILONG_SHA256}  $archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$mirror_dir" terraform-provider-feilong
+    - name: Validate susemanager-ci configurations against this sumaform
+      env:
+        PROVIDER_MIRROR: ${{ runner.temp }}/providers
+      run: .github/workflows/ci-validation/susemanager-ci-validation susemanager-ci

@@ -1,0 +1,139 @@
+#! /bin/bash
+# Validate the Jenkins CI configurations from SUSE/susemanager-ci against this
+# sumaform checkout, so that changes to the module interfaces (renamed, removed
+# or retyped variables, ...) are caught before they break the Uyuni and MLM CIs.
+#
+# Usage: susemanager-ci-validation <susemanager-ci checkout> [tofu binary]
+#
+# Every configuration is validated with the 'null' backend, as the Jenkins
+# pipelines do, combining the files the same way terracumber does:
+#  - standalone files: terracumber_config/tf_files/*.tf and salt-shaker/*.tf
+#  - personal environments: personal/main_*.tf + personal/variables.tf
+#  - build validation templates: templates/*.tf + variables/build-validation-variables.tf
+#
+# Environment variables:
+#  - PROVIDER_MIRROR: directory with providers not available from the registry (e.g.
+#    feilong), using the unpacked layout <hostname>/<namespace>/<type>/<version>/<os_arch>/
+#  - SKIP_PROVIDERS: space separated list of provider names (e.g. "feilong") whose
+#    configurations are skipped, when those providers are not installable locally
+
+set -uo pipefail
+
+if [ $# -lt 1 ]; then
+  echo "Usage: $0 <susemanager-ci checkout> [tofu binary]" >&2
+  exit 2
+fi
+
+CI_REPO=$(cd "$1" && pwd -P)
+TOFU=${2:-tofu}
+# The binary runs from the work directory: make a relative path absolute
+case "$TOFU" in */*) TOFU="$(cd "$(dirname "$TOFU")" && pwd -P)/$(basename "$TOFU")" ;; esac
+TF_FILES="$CI_REPO/terracumber_config/tf_files"
+SUMAFORM=$(cd "$(dirname "$0")/../../.." && pwd -P)
+SKIP_PROVIDERS=${SKIP_PROVIDERS:-}
+PROVIDER_MIRROR=${PROVIDER_MIRROR:-}
+
+if [ ! -d "$TF_FILES" ]; then
+  echo "Error: $TF_FILES not found, is $CI_REPO a susemanager-ci checkout?" >&2
+  exit 2
+fi
+if [ -n "$PROVIDER_MIRROR" ] && [ ! -d "$PROVIDER_MIRROR" ]; then
+  echo "Error: PROVIDER_MIRROR $PROVIDER_MIRROR is not a directory" >&2
+  exit 2
+fi
+
+# Work on a copy, so the checkout stays untouched and the backend link is ours
+WORKDIR=$(mktemp -d)
+trap 'rm -rf "$WORKDIR"' EXIT
+excludes=(--exclude=.git --exclude=.terraform --exclude=./terraform.d)
+# The susemanager-ci checkout may live inside this one (e.g. in GitHub Actions)
+case "$CI_REPO/" in "$SUMAFORM"/*) excludes+=("--exclude=./${CI_REPO#"$SUMAFORM"/}") ;; esac
+tar -C "$SUMAFORM" "${excludes[@]}" -cf - . | tar -C "$WORKDIR" -xf -
+rm -f "$WORKDIR"/*.tf "$WORKDIR"/.terraform.lock.hcl
+ln -sfn ../backend_modules/null "$WORKDIR/modules/backend"
+
+# OpenTofu uses terraform.d/plugins in the working directory as an implied local mirror
+if [ -n "$PROVIDER_MIRROR" ]; then
+  mkdir -p "$WORKDIR/terraform.d"
+  ln -sfn "$(cd "$PROVIDER_MIRROR" && pwd -P)" "$WORKDIR/terraform.d/plugins"
+fi
+
+# Share downloaded providers between the many 'init' runs
+export TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR:-$WORKDIR/.plugin-cache}
+mkdir -p "$TF_PLUGIN_CACHE_DIR"
+export TF_IN_AUTOMATION=1
+
+# Configurations read files from the Jenkins worker's home (e.g. file("~/.ssh/id_ed25519")),
+# which 'validate' evaluates: provide empty placeholders in a throwaway home directory
+FAKE_HOME="$WORKDIR/.home"
+mkdir -p "$FAKE_HOME"
+grep -rhoE --include='*.tf' 'file\("~/[^"]+"\)' "$TF_FILES" | sed -E 's/^file\("~\/(.*)"\)$/\1/' | sort -u |
+  while read -r path; do
+    mkdir -p "$(dirname "$FAKE_HOME/$path")"
+    touch "$FAKE_HOME/$path"
+  done
+
+passed=0
+skipped=0
+failed=()
+
+# validate <label> <file>...
+validate() {
+  local label=$1
+  shift
+
+  # Some files in tf_files are variable definitions (.tfvars syntax), not configurations
+  if ! grep -qE '^(terraform|provider|module|resource|data|variable|locals|output)[[:space:]]' "$1"; then
+    echo "::warning::Skipping $label (no configuration blocks, not a configuration file)"
+    skipped=$((skipped + 1))
+    return
+  fi
+
+  for provider in $SKIP_PROVIDERS; do
+    if grep -qE "^[[:space:]]*provider[[:space:]]+\"$provider\"" "$@"; then
+      echo "::warning::Skipping $label (requires provider '$provider')"
+      skipped=$((skipped + 1))
+      return
+    fi
+  done
+
+  echo "::group::Validating $label"
+  rm -rf "$WORKDIR"/*.tf "$WORKDIR/.terraform" "$WORKDIR/.terraform.lock.hcl"
+  cp "$@" "$WORKDIR/"
+
+  local output
+  if output=$(cd "$WORKDIR" && export HOME="$FAKE_HOME" && "$TOFU" init -backend=false -input=false -no-color 2>&1 &&
+                               "$TOFU" validate -no-color 2>&1); then
+    echo "$output" | tail -n 1
+    passed=$((passed + 1))
+  else
+    echo "$output"
+    failed+=("$label")
+    # One annotation per configuration, pointing to the CI file
+    local summary
+    summary=$(echo "$output" | grep -m1 -A3 '^Error:' | tr '\n' ' ')
+    echo "::error title=susemanager-ci: $label::${summary:-validation failed}"
+  fi
+  echo "::endgroup::"
+}
+
+shopt -s nullglob
+
+for tf_file in "$TF_FILES"/*.tf "$TF_FILES"/salt-shaker/*.tf; do
+  validate "${tf_file#"$TF_FILES"/}" "$tf_file"
+done
+
+for tf_file in "$TF_FILES"/personal/main_*.tf; do
+  validate "${tf_file#"$TF_FILES"/}" "$tf_file" "$TF_FILES/personal/variables.tf"
+done
+
+for tf_file in "$TF_FILES"/templates/*.tf; do
+  validate "${tf_file#"$TF_FILES"/}" "$tf_file" "$TF_FILES/variables/build-validation-variables.tf"
+done
+
+echo
+echo "susemanager-ci configurations: $passed passed, ${#failed[@]} failed, $skipped skipped"
+if [ ${#failed[@]} -gt 0 ]; then
+  printf '  FAILED: %s\n' "${failed[@]}"
+  exit 1
+fi
