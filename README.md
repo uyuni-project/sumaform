@@ -7,7 +7,7 @@
 
 ## Installation
 
-**OpenTofu version**: 1.10.7 (preferred) || **Terraform version**: >= 1.6.0
+**OpenTofu version**: 1.13.11 (preferred) || **Terraform version**: >= 1.6.0
 
 **Libvirt provider version**: 0.8.3
 
