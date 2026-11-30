@@ -288,7 +288,7 @@ export CREATE_VAR_PGSQL_PV=true
 {% endif %}
 
 # Ruby specific settings
-export GEM_PATH="/usr/lib64/ruby/gems/3.4.0"
+export GEM_PATH="/usr/lib64/ruby/gems/4.0.0"
 export PLAYWRIGHT_CLI_EXECUTABLE_PATH=/usr/local/bin/playwright
 
 {% if grains.get('prometheus_push_gateway_url') | default(false, true) %}
