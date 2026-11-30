@@ -35,9 +35,9 @@ cucumber_requisites:
       - gcc
       - make
       - wget
-      - ruby3.4
-      - ruby3.4-devel
-      - ruby3.4-devel-extra
+      - ruby4.0
+      - ruby4.0-devel
+      - ruby4.0-devel-extra
       - ca-certificates-mozilla
       - apache2-worker
       - cantarell-fonts
@@ -50,44 +50,44 @@ cucumber_requisites:
 
 /usr/bin/ruby:
   file.symlink:
-    - target: /usr/bin/ruby.ruby3.4
+    - target: /usr/bin/ruby.ruby4.0
     - force: True
 
 /usr/bin/gem:
   file.symlink:
-    - target: /usr/bin/gem.ruby3.4
+    - target: /usr/bin/gem.ruby4.0
     - force: True
 
 /usr/bin/irb:
   file.symlink:
-    - target: /usr/bin/irb.ruby3.4
+    - target: /usr/bin/irb.ruby4.0
     - force: True
 
 # On Leap 16 the default /usr/bin/{rake,bundle,rdoc,ri} are ELF wrappers and
-# ruby3.4 registers no update-alternatives group, so point them at the Ruby
-# script variants (*.ruby.ruby3.4) via symlinks instead of `update-alternatives`.
+# ruby4.0 registers no update-alternatives group, so point them at the Ruby
+# script variants (*.ruby.ruby4.0) via symlinks instead of `update-alternatives`.
 ruby_set_rake_version:
   file.symlink:
     - name: /usr/bin/rake
-    - target: /usr/bin/rake.ruby.ruby3.4
+    - target: /usr/bin/rake.ruby.ruby4.0
     - force: True
 
 ruby_set_bundle_version:
   file.symlink:
     - name: /usr/bin/bundle
-    - target: /usr/bin/bundle.ruby.ruby3.4
+    - target: /usr/bin/bundle.ruby.ruby4.0
     - force: True
 
 ruby_set_rdoc_version:
   file.symlink:
     - name: /usr/bin/rdoc
-    - target: /usr/bin/rdoc.ruby.ruby3.4
+    - target: /usr/bin/rdoc.ruby.ruby4.0
     - force: True
 
 ruby_set_ri_version:
   file.symlink:
     - name: /usr/bin/ri
-    - target: /usr/bin/ri.ruby.ruby3.4
+    - target: /usr/bin/ri.ruby.ruby4.0
     - force: True
 
 # Distro Chromium is kept ONLY to provide the shared libraries (libgbm, NSS, fonts, ...)
@@ -134,7 +134,7 @@ playwright_cli_env:
 
 install_gems_via_bundle:
   cmd.run:
-    - name: bundle.ruby.ruby3.4 install --gemfile Gemfile
+    - name: bundle.ruby.ruby4.0 install --gemfile Gemfile
     - cwd: /root/spacewalk/testsuite
     - require:
       - pkg: cucumber_requisites
