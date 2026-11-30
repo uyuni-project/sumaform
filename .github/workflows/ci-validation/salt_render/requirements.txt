@@ -1,0 +1,3 @@
+# Used by the Salt render diff, in CI and locally (see README.md)
+salt==3007.*
+PyYAML
