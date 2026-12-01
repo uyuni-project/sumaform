@@ -42,14 +42,16 @@ reported when loading the matrix, so the job fails with a clear message.
 
 ## Running it locally
 
-The tooling needs Python 3.12 (the Salt version used does not support newer ones), so the
-easiest is a container. From the repository root, to compare your branch with `master`:
+The tooling is tested with Python 3.12 (also pinned in the workflow) and the Salt version
+pinned in `requirements.txt`. Salt depends on `timelib`, which has no wheels and is compiled
+during installation, so a compiler is needed: the easiest is a container with the full
+Python image. From the repository root, to compare your branch with `master`:
 
 ```bash
 git worktree add ../sumaform-base master
 mkdir -p ../sumaform-rendered
 podman run --rm -v "$PWD":/pr:ro -v "$PWD/../sumaform-base":/base:ro -v "$PWD/../sumaform-rendered":/rendered \
-  -w /pr/.github/workflows/ci-validation docker.io/library/python:3.12-slim sh -c '
+  -w /pr/.github/workflows/ci-validation docker.io/library/python:3.12 sh -c '
     pip install -q --root-user-action=ignore -r salt_render/requirements.txt &&
     python -m salt_render.render /pr/salt /rendered/pr &&
     python -m salt_render.render /base/salt /rendered/base &&
@@ -72,4 +74,5 @@ The unit tests do not need Salt: `python3 -m unittest discover -s .github/workfl
 - `render.py`: renders the combinations with the Salt Python API, in parallel
 - `report.py`: compares two renders and writes the summary
 - `stubs/`: commands some states run while rendering, missing on CI runners (`nmcli`)
-- `requirements.txt`: Salt and PyYAML versions, in CI and locally
+- `requirements.txt`: Salt and PyYAML versions, in CI and locally. To bump Salt, render with
+  the old and the new version and check the output is identical or the changes are expected
