@@ -1,0 +1,21 @@
+# aarch64 counterpart of minimum_repositories_server52_byos.yaml, for arm64 BYOS SUSE Multi-Linux Manager 5.2 servers on SLES 15 SP7.
+# Not a complete minima configuration: pipelines append it to the "http:" list of minimum_repositories_testsuite.yaml.
+# SUSE:CA is noarch and comes with minimum_repositories_server52_byos.yaml.
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP7/aarch64/product/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP7/aarch64/update/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Containers/15-SP7/aarch64/product/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Containers/15-SP7/aarch64/update/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/Multi-Linux-Manager-Server-SLE/5.2/aarch64/product/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/Multi-Linux-Manager-Server-SLE/5.2/aarch64/update/
+    archs: [aarch64]

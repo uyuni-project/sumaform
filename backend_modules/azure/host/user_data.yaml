@@ -9,6 +9,13 @@ chpasswd:
     - name: root
       password: linux
       type: text
+%{ if length(authorized_keys) > 0 ~}
+# also given to root, as disable_root is false: the testsuite reaches hosts Salt does not provision (e.g. the proxy) with these keys
+ssh_authorized_keys:
+%{ for key in authorized_keys ~}
+  - ${key}
+%{ endfor ~}
+%{ endif ~}
 %{ endif ~}
 
 %{ if startswith(image, "ubuntu") ~}

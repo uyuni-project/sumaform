@@ -1,0 +1,24 @@
+# Repositories a BYOS SUSE Multi-Linux Manager 5.2 server on SLES 15 SP7 takes from the mirror
+# (salt/repos/os.sls, salt/repos/server_containerized/server_containerized52.sls). PAYG servers get them from the cloud provider.
+# Not a complete minima configuration: pipelines append it to the "http:" list of minimum_repositories_testsuite.yaml.
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP7/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP7/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Containers/15-SP7/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Containers/15-SP7/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/Multi-Linux-Manager-Server-SLE/5.2/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/Multi-Linux-Manager-Server-SLE/5.2/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://downloadcontent.opensuse.org/repositories/SUSE:/CA/SLE_15_SP7/
+    archs: [x86_64]
