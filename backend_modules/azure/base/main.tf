@@ -19,6 +19,20 @@ locals {
   tools_repo = "https://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:"
 }
 
+data "azurerm_platform_image" "smlm-server-52-byos" {
+  location  = local.location
+  publisher = "susellc"
+  offer     = "manager-server-5-2-byos-x86-64"
+  sku       = "gen1"
+}
+
+data "azurerm_platform_image" "smlm-proxy-52-byos" {
+  location  = local.location
+  publisher = "susellc"
+  offer     = "manager-proxy-5-2-byos-x86-64"
+  sku       = "gen1"
+}
+
 // Azure only publishes the latest Leap 16 minor release under this offer
 data "azurerm_platform_image" "opensuse160o" {
   location  = local.location
@@ -131,6 +145,10 @@ locals {
       ubuntu2404   = { platform_image = data.azurerm_platform_image.ubuntu2404, tools_repo = "${local.tools_repo}/Ubuntu2404-Uyuni-Client-Tools/xUbuntu_24.04/" },
       rhel9        = { platform_image = data.azurerm_platform_image.rhel9, tools_repo = "${local.tools_repo}/EL9-Uyuni-Client-Tools/EL_9/" },
       rhel8        = { platform_image = data.azurerm_platform_image.rhel8, tools_repo = "${local.tools_repo}/EL8-Uyuni-Client-Tools/EL_8/" },
+      smlm-server-52-byos  = { platform_image = data.azurerm_platform_image.smlm-server-52-byos, tools_repo = "${local.tools_repo}/SLE15-Uyuni-Client-Tools/SLE_15/",
+        plan = { name = "gen1", product = "manager-server-5-2-byos-x86-64", publisher = "susellc" } },
+      smlm-proxy-52-byos   = { platform_image = data.azurerm_platform_image.smlm-proxy-52-byos, tools_repo = "${local.tools_repo}/SLE15-Uyuni-Client-Tools/SLE_15/",
+        plan = { name = "gen1", product = "manager-proxy-5-2-byos-x86-64", publisher = "susellc" } },
     }
     },
     module.network.configuration,
