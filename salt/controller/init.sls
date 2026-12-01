@@ -241,7 +241,8 @@ google_cert_db:
 
 # Health-check testing
 {% if grains['osfullname'] == 'Leap' and grains['osrelease'] | int >= 16 %}
-{% set health_check_path = 'openSUSE_Leap_' + grains['osrelease'] %}
+{# the healthcheck repository has no openSUSE_Leap_16.1 build: every Leap 16 minor uses the 16.0 one #}
+{% set health_check_path = 'openSUSE_Leap_16.0' %}
 {% else %}
 {% set health_check_path = grains.get("osrelease") %}
 {% endif %}
