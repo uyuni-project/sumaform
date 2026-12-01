@@ -1,5 +1,4 @@
 {% set doc_root = '/root/spacewalk/testsuite' %}
-{% set server_name = grains.get('fqdn') or grains.get('ipv4') | first %}
 
 # Ensure Apache is stopped (since Python is taking port 443)
 apache2_service_stopped:
@@ -18,7 +17,7 @@ self_signed_cert:
         openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
         -keyout /etc/apache2/ssl.key/selfsigned.key \
         -out /etc/apache2/ssl.crt/selfsigned.crt \
-        -subj '/CN={{ server_name }}/O=Controller/OU=Testsuite'
+        -subj '/CN={{ grains['host'] }}/O=Controller/OU=Testsuite'
     - unless: test -f /etc/apache2/ssl.crt/selfsigned.crt
 
 # Manage the Python Script file
