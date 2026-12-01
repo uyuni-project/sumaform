@@ -41,6 +41,7 @@ Available provider settings for the base module:
 | network_name       | string | `default`     | libvirt NAT network name for VMs, use null for bridged networking        |
 | bridge             | string | `null`        | a bridge device name available on the libvirt host, leave null for NAT   |
 | additional_network | string | `null`        | A network mask for PXE tests                                             |
+| pool_path          | string | `/var/lib/libvirt/images` | path of the storage pool, only used with `use_shared_resources` to find the base images |
 
 An example follows:
 
@@ -65,11 +66,10 @@ Following settings apply to all modules that create one or more hosts of the sam
 | vcpu          | number | `1` ([apart from specific roles](#default-provider-settings-by-role))               | Number of virtual CPUs                                       |
 | running       | bool   | `true`                                                                              | Whether this host should be turned on or off                 |
 | mac           | string | `null`                                                                              | A MAC address in the form `AA:BB:CC:11:22:33`                |
-| cpu_model     | string | `custom` ([apart from specific arches](#default-provider-settings-by-architecture)) | The CPU model (`host-model`, `host-passthrough` or `custom`) |
+| cpu_model     | string | `custom` ([apart from specific arches](#default-provider-settings-by-architecture)) | The CPU mode (`host-model`, `host-passthrough`, `maximum` or `custom`) |
 | manufacturer  | string | `Intel`                                                                             | The System Management BIOS manufacturer                      |
 | product       | string | `Genuine`                                                                           | The System Management BIOS product                           |
-| xslt          | string | `null` ([apart from specific roles](#default-provider-settings-by-role) and [arches](#default-provider-settings-by-architecture)) | XSLT contents to apply on the libvirt domain |
-| arch          | string | `x86_64`, or `ppc64le` for images with `ppc` in their name                          | The architecture of the hypervisor, see [below](#default-provider-settings-by-architecture) |
+| arch          | string | `x86_64`, `ppc64le` for images with `ppc` in their name, or `aarch64` for images with `arm` or `raspios` in their name | The architecture of the hypervisor, see [below](#default-provider-settings-by-architecture) |
 | use_dhcp_ip   | bool   | `false`                                                                             | Use the DHCP lease IP for SSH connections instead of DNS resolution. Set to `true` for VMs not declared in your DNS infrastructure. See [Connecting to VMs not in DNS](../../README_ADVANCED.md#connecting-to-vms-not-in-dns) |
 
 An example follows:
@@ -82,7 +82,6 @@ provider_settings = {
   running         = true
   mac             = "52:54:00:1d:af:5a"
   cpu_model       = "custom"
-  xslt            = "file.xslt"
 }
 ...
 ```
@@ -103,14 +102,19 @@ volume_provider_settings = {
 
 The architecture of the hypervisor also changes the defaults in the table above:
 
-| Architecture | Default values                                                    |
-|--------------|-------------------------------------------------------------------|
-| x86_64       | `{cpu_model = "host-model", xslt=file("${path.module}/x86_64.xsl")}`  |
-| ppc64le      | `{cpu_model = "host-model", xslt=file("${path.module}/ppc64le.xsl")}` |
+| Architecture | Default values                     |
+|--------------|------------------------------------|
+| x86_64       | `{cpu_model = "host-model"}`       |
+| ppc64le      | `{cpu_model = "host-model"}`       |
+| aarch64      | `{cpu_model = "host-passthrough"}` |
 
-On x86_64 hypervisors, `x86_64.xsl` turns `custom` CPU models into `host-model` and requires the x86-64-v2 features, which recent distributions need. To get another CPU model, use `host-passthrough` or provide your own `xslt`.
+On x86_64 hypervisors, VMs use the `pc` machine type, and `custom` or `host-model` CPU modes become `host-model` with the x86-64-v2 features, which recent distributions need. To get another CPU model, use `host-passthrough`.
 
-On ppc64le hypervisors, every image is assumed to be configured like `opensuse161ppco`: combustion from a config drive, no cloud-init, and 4096-byte disk sectors.
+On ppc64le hypervisors, VMs use the `pseries` machine type, and every image is assumed to be configured like `opensuse161ppco`: combustion from a config drive, no cloud-init, and 4096-byte disk sectors.
+
+On aarch64 hypervisors, VMs use the `virt` machine type and boot with the UEFI firmware in `/usr/share/qemu/aavmf-aarch64-code.bin`. `raspios` images also get USB input devices and a virtio GPU, without ACPI.
+
+On ppc64le and aarch64 hypervisors, CD-ROMs are attached to a virtio-scsi controller.
 
 #### Default provider settings by role
 
@@ -123,8 +127,12 @@ Some roles such as `suse_manager` or `mirror` have specific defaults that overri
 | controller   | `{memory=2048}`                                                                                                |
 | grafana      | `{memory=4096}`                                                                                                |
 | build_host   | `{vcpu=2}`                                                                                                     |
-| pxe_boot     | `{xslt=templatefile("${path.module}/pxe_boot.xsl", {manufacturer=local.manufacturer, product=local.product})}` |
-| virthost     | `{memory=4096, vcpu=3, cpu_model = "host-passthrough", xslt=file("${path.module}/virthost.xsl")}`              |
+| pxe_boot     | `{memory=2048}`                                                                                                |
+| virthost     | `{memory=4096, vcpu=3, cpu_model = "host-passthrough"}`                                                        |
+
+PXE-booted machines boot from the network first, and get the `manufacturer` and `product` provider settings as SMBIOS system information.
+
+Virtualization hosts get `SUSE` as SMBIOS BIOS vendor and as system, baseboard and chassis manufacturer, so that they do not look like QEMU VMs. The processor and memory information (DMI types 4 and 17) can not be changed and keep QEMU values.
 
 ## Accessing VMs
 

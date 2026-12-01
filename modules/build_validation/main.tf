@@ -838,7 +838,6 @@ module "opensuse161arm_minion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.opensuse161arm_minion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64.xsl")
   }
   auto_connect_to_master  = false
   use_os_released_updates = false
@@ -880,7 +879,6 @@ module "raspios13_minion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.raspios13_minion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64-raspios.xsl")
   }
   auto_connect_to_master  = false
   use_os_released_updates = false
@@ -1485,7 +1483,6 @@ module "opensuse161arm_sshminion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.opensuse161arm_sshminion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64.xsl")
   }
   use_os_released_updates = false
   gpg_keys                = ["default/gpg_keys/suse_staging.key"]
@@ -1525,7 +1522,6 @@ module "raspios13_sshminion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.raspios13_sshminion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64-raspios.xsl")
   }
   use_os_released_updates = false
   ssh_key_path            = var.controller_public_ssh_key_path
