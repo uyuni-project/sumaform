@@ -38,6 +38,7 @@ cucumber_requisites:
       - ruby4.0
       - ruby4.0-devel
       - ruby4.0-devel-extra
+      - libopenssl-3-devel
       - ca-certificates-mozilla
       - apache2-worker
       - cantarell-fonts
