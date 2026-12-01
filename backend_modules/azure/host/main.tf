@@ -32,10 +32,17 @@ locals {
   location                     = var.base_configuration["location"]
   product_version              = var.product_version != null ? var.product_version : var.base_configuration["product_version"]
 
+  // keys the hosts authorize: given to cloud-init too, so hosts Salt does not provision (e.g. the proxy) accept the controller
+  authorized_keys = concat(
+    var.base_configuration["ssh_key_path"] != null ? [trimspace(file(var.base_configuration["ssh_key_path"]))] : [],
+    var.ssh_key_path != null ? [trimspace(file(var.ssh_key_path))] : [],
+  )
+
   user_data = templatefile("${path.module}/user_data.yaml", {
     image           = var.image
     public_instance = local.public_instance
     tools_repo      = lookup(lookup(var.base_configuration["platform_image_info"], var.image, {}), "tools_repo", "")
+    authorized_keys = local.authorized_keys
   })
 }
 
@@ -231,10 +238,7 @@ resource "terraform_data" "host_salt_configuration" {
         additional_packages     = var.additional_packages
         install_salt_bundle     = var.install_salt_bundle
         swap_file_size          = var.swap_file_size
-        authorized_keys = concat(
-          var.base_configuration["ssh_key_path"] != null ? [trimspace(file(var.base_configuration["ssh_key_path"]))] : [],
-          var.ssh_key_path != null ? [trimspace(file(var.ssh_key_path))] : [],
-        )
+        authorized_keys = local.authorized_keys
         gpg_keys                      = var.gpg_keys
         connect_to_base_network       = var.connect_to_base_network
         connect_to_additional_network = var.connect_to_additional_network
