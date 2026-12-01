@@ -217,6 +217,7 @@ resource "terraform_data" "host_salt_configuration" {
         hostname  = azurerm_linux_virtual_machine.instance[count.index].name
         domain    = azurerm_network_interface.suma-main-nic[count.index].internal_domain_name_suffix
         use_avahi = false
+        provider  = "azure"
 
         timezone                = var.base_configuration["timezone"]
         use_ntp                 = var.base_configuration["use_ntp"]
