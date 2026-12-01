@@ -46,6 +46,8 @@ locals {
   network_name       = lookup(var.provider_settings, "network_name", "default")
   bridge             = lookup(var.provider_settings, "bridge", null)
   additional_network = lookup(var.provider_settings, "additional_network", null)
+  // only used with shared resources, to find the base images that are not managed here
+  pool_path          = lookup(var.provider_settings, "pool_path", "/var/lib/libvirt/images")
 }
 
 resource "terraform_data" "decompressed_images" {
@@ -68,9 +70,19 @@ resource "terraform_data" "decompressed_images" {
 resource "libvirt_volume" "volumes" {
   for_each = local.images_used
 
-  name   = "${var.name_prefix}${each.value}"
-  source = contains(local.compressed_images, each.value) ? "decompressed_images/${each.value}.qcow2" : local.image_urls[each.value]
-  pool   = local.pool
+  name = "${var.name_prefix}${each.value}"
+  pool = local.pool
+  target = {
+    format = {
+      type = "qcow2"
+    }
+  }
+  create = {
+    content = {
+      // local files need an absolute path
+      url = contains(local.compressed_images, each.value) ? abspath("decompressed_images/${each.value}.qcow2") : local.image_urls[each.value]
+    }
+  }
 
   depends_on = [
     terraform_data.decompressed_images
@@ -84,18 +96,20 @@ resource "terraform_data" "cleanup_decompressed_images" {
   }
 }
 
+// isolated network (no forward element), without DHCP nor DNS
 resource "libvirt_network" "additional_network" {
   count     = local.additional_network == null ? 0 : 1
   name      = "${var.name_prefix}private"
-  mode      = "none"
-  addresses = [local.additional_network]
-  dns {
-    enabled = "false"
+  autostart = true
+  ips = [
+    {
+      address = cidrhost(local.additional_network, 1)
+      prefix  = tonumber(split("/", local.additional_network)[1])
+    }
+  ]
+  dns = {
+    enable = "no"
   }
-  dhcp {
-    enabled = "false"
-  }
-  autostart = "true"
 }
 
 output "configuration" {
@@ -104,8 +118,13 @@ output "configuration" {
     libvirt_network.additional_network,
   ]
   value = {
-    additional_network    = local.additional_network
-    additional_network_id = join(",", libvirt_network.additional_network.*.id)
+    additional_network      = local.additional_network
+    additional_network_id   = join(",", libvirt_network.additional_network.*.id)
+    additional_network_name = join(",", libvirt_network.additional_network.*.name)
+
+    // base images: the libvirt provider needs their path to use them as backing stores
+    image_paths = { for image, volume in libvirt_volume.volumes : image => volume.path }
+    pool_path   = local.pool_path
 
     pool                = local.pool
     network_name        = local.bridge == null ? local.network_name : null

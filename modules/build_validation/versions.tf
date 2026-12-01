@@ -3,7 +3,7 @@ terraform {
   required_providers {
     libvirt = {
       source  = "dmacvicar/libvirt"
-      version = "0.8.3"
+      version = "0.9.9"
       configuration_aliases = [
         libvirt.host_old_sle, # For SLES 12
         libvirt.host_new_sle, # For SLES 15/Micro
