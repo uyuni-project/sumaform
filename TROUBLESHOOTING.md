@@ -168,21 +168,23 @@ Please note that any dependent volume and module should be replaced as well befo
 
 OpenTofu cannot find your SSH key in the default path `~/.ssh/id_ed25519.pub`. See [Accessing VMs](backend_modules/libvirt/README.md#accessing-vms) for details.
 
-## Q: how can I workaround an "libvirt_domain.domain: diffs didn't match during apply" libvirt error?
+## Q: how do I upgrade a deployment from the libvirt provider 0.8?
 
-If you have just switched from non-bridged to bridged networking or vice versa you might get the following error:
+Version 0.9 of the libvirt provider is a rewrite with a new schema, and it can not read the state written by version 0.8. Destroy the deployment while still using sumaform and the libvirt provider 0.8, then upgrade both and deploy again:
 
 ```bash
-Error applying plan:
-
-1 error(s) occurred:
-
-libvirt_domain.domain: diffs didn't match during apply. This is a bug with OpenTofu and should be reported as a GitHub Issue.
-...
-Mismatch reason: attribute mismatch: network_interface.0.bridge
+tofu destroy
+# upgrade sumaform and the terraform-provider-libvirt package
+rm .terraform.lock.hcl
+tofu init -upgrade
+tofu apply
 ```
 
-This is a known issue, simply repeat the `tofu apply` command and it will go away.
+If the deployment is already gone, or can not be destroyed anymore, remove its resources from the state and delete the VMs, volumes and networks with `virsh`:
+
+```bash
+tofu state list | xargs -r tofu state rm
+```
 
 ## Q: how do I workaround a "stat salt: no such file or directory" when applying the plan?
 
@@ -229,11 +231,11 @@ Initializing the backend...
 
 Initializing provider plugins...
 - Reusing previous version of dmacvicar/libvirt from the dependency lock file
-- Installing dmacvicar/libvirt v0.8.3...
+- Installing dmacvicar/libvirt v0.9.9...
 ╷
 │ Error: Failed to install provider
 │ 
-│ Error while installing dmacvicar/libvirt v0.8.3: the local package for registry.opentofu.org/dmacvicar/libvirt 0.8.3 doesn't match any of the checksums previously recorded in the dependency lock file (this might be because the available checksums are for packages
+│ Error while installing dmacvicar/libvirt v0.9.9: the local package for registry.opentofu.org/dmacvicar/libvirt 0.9.9 doesn't match any of the checksums previously recorded in the dependency lock file (this might be because the available checksums are for packages
 │ targeting different platforms)
 ```
 

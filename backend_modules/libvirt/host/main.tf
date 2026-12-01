@@ -6,7 +6,7 @@ locals {
   combustion_images  = ["slmicro60o", "slmicro61o", "slmicro62o", "sles160o", "sles161o", "slesforsap160o", "slesforsap161o"]
   // architecture of the hypervisor (x86_64, aarch64, ppc64le...)
   // It sizes resources with "count", so it must be known at plan time: do not read it from a data source
-  arch               = lookup(var.provider_settings, "arch", length(regexall("ppc", var.image)) > 0 ? "ppc64le" : "x86_64")
+  arch               = lookup(var.provider_settings, "arch", length(regexall("ppc", var.image)) > 0 ? "ppc64le" : length(regexall("arm|raspios", var.image)) > 0 ? "aarch64" : "x86_64")
   gpg_keys = [
     for key in fileset("salt/default/gpg_keys/", "*.key"): {
         path = "/etc/gpg_keys/${key}"
@@ -29,13 +29,14 @@ locals {
     running         = true
     mac             = null
     cpu_model       = "custom"
-    xslt            = null
     use_dhcp_ip     = false
     },
-    // x86_64 hypervisors: host CPU model, with the x86-64-v2 features required
-    local.arch == "x86_64" ? { cpu_model = "host-model", xslt = file("${path.module}/x86_64.xsl") } : {},
+    // x86_64 hypervisors: host CPU model, with the x86-64-v2 features required (see cpu_features)
+    local.arch == "x86_64" ? { cpu_model = "host-model" } : {},
     // ppc64le hypervisors: pseries machine, 4096-byte disk sectors, combustion CD-ROM on SCSI
-    local.arch == "ppc64le" ? { cpu_model = "host-model", xslt = file("${path.module}/ppc64le.xsl") } : {},
+    local.arch == "ppc64le" ? { cpu_model = "host-model" } : {},
+    // aarch64 hypervisors: virt machine with UEFI firmware, CD-ROMs on SCSI
+    local.arch == "aarch64" ? { cpu_model = "host-passthrough" } : {},
     contains(var.roles, "server_containerized") ? { memory = 16384, vcpu = 4 } : {},
     contains(var.roles, "server_kubernetes") ? { memory = 16384, vcpu = 4 } : {},
     contains(var.roles, "server_containerized") && lookup(var.base_configuration, "testsuite", false) ? { memory = 16384, vcpu = 4 } : {},
@@ -53,11 +54,72 @@ locals {
     contains(var.roles, "virthost") ? { memory = 4096, vcpu = 3 } : {},
     contains(var.roles, "jenkins") ? { memory = 16384, vcpu = 4 } : {},
     var.provider_settings,
-    contains(var.roles, "virthost") ? { cpu_model = "host-passthrough", xslt = file("${path.module}/virthost.xsl") } : {},
-    contains(var.roles, "pxe_boot") ? { xslt = templatefile("${path.module}/pxe_boot.xsl", { manufacturer = local.manufacturer, product = local.product }) } : {})
+    contains(var.roles, "virthost") ? { cpu_model = "host-passthrough" } : {})
     cloud_init = length(regexall("o$", var.image)) > 0 && !contains(local.combustion_images, var.image) && local.arch != "ppc64le"
     ignition = length(regexall("-ign$", var.image)) > 0
     add_net = var.base_configuration["additional_network"] != null ? slice(split(".", var.base_configuration["additional_network"]), 0, 3) : []
+
+  domain_names = [for i in range(var.quantity) : "${local.resource_name_prefix}${var.quantity > 1 ? "-${i + 1}" : ""}"]
+  pxe_boot     = contains(var.roles, "pxe_boot")
+  virthost     = contains(var.roles, "virthost")
+  // Raspberry Pi OS needs USB input devices and a virtio GPU, and does not support ACPI
+  raspios      = length(regexall("^raspios", var.image)) > 0
+
+  // the libvirt provider does not set any default: mirror what libvirt and the 0.8 provider did
+  machine = lookup({ x86_64 = "pc", ppc64le = "pseries", aarch64 = "virt" }, local.arch, null)
+  // there is no IDE on pseries nor on virt machines: CD-ROMs go to SCSI there
+  cdrom_target = local.arch == "x86_64" ? { dev = "hdd", bus = "ide" } : { dev = "sda", bus = "scsi" }
+  // a "custom" CPU without a model means "host-model" with the x86-64-v2 features, required by recent distributions
+  cpu_mode     = local.arch == "x86_64" && local.provider_settings["cpu_model"] == "custom" ? "host-model" : local.provider_settings["cpu_model"]
+  cpu_features = local.arch == "x86_64" && local.cpu_mode == "host-model" ? ["cx16", "lahf_lm", "pni", "popcnt", "sse4.1", "sse4.2", "ssse3"] : []
+
+  base_image_path = var.base_configuration["use_shared_resources"] ? "${var.base_configuration["pool_path"]}/${var.image}" : var.base_configuration["image_paths"][var.image]
+
+  // base network first, then the additional network (see connect_to_base_network and connect_to_additional_network)
+  interfaces = slice(
+    [
+      {
+        index   = 0
+        network = var.base_configuration["network_name"]
+        bridge  = var.base_configuration["bridge"]
+        wait    = true
+      },
+      {
+        index   = 1
+        network = var.base_configuration["additional_network_name"]
+        bridge  = null
+        wait    = false
+      },
+    ],
+    var.connect_to_base_network ? 0 : 1,
+    var.base_configuration["additional_network"] != null && var.connect_to_additional_network ? 2 : 1,
+  )
+
+  // SMBIOS data: virthosts must not look like QEMU in dmidecode output, PXE-booted machines need a known vendor
+  // (DMI types 4 and 17 can not be set with libvirt sysinfo, they keep the QEMU defaults)
+  smbios_entry = { name = "manufacturer", value = "SUSE" }
+  smbios = local.virthost ? {
+    bios       = { entry = [{ name = "vendor", value = "SUSE" }] }
+    system     = { entry = [local.smbios_entry] }
+    base_board = [{ entry = [local.smbios_entry] }]
+    chassis    = { entry = [local.smbios_entry] }
+    } : local.pxe_boot ? {
+    bios       = null
+    system     = { entry = [{ name = "manufacturer", value = local.manufacturer }, { name = "product", value = local.product }] }
+    base_board = null
+    chassis    = null
+  } : null
+  // the provider does not report the MAC addresses assigned by libvirt: always set them, stable across runs
+  // (one per interface in local.interfaces, by index; the MAC in the provider settings is for the base network)
+  macs = [
+    for name in local.domain_names : [
+      lower(local.provider_settings["mac"] != null ? local.provider_settings["mac"] : join(":", concat(["52", "54", "00"], regexall("..", substr(md5("${name}-0"), 0, 6))))),
+      join(":", concat(["52", "54", "00"], regexall("..", substr(md5("${name}-1"), 0, 6)))),
+    ]
+  ]
+
+  // Firmware Configuration Device key read by combustion or ignition
+  fw_cfg_name = local.combustion ? "opt/org.opensuse.combustion/script" : "opt/com.coreos/config"
 
   user_data = templatefile("${path.module}/user_data.yaml", {
     image               = var.image
@@ -108,49 +170,101 @@ locals {
 }
 
 resource "libvirt_volume" "main_disk" {
-  name             = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-main-disk"
-  base_volume_name = "${var.base_configuration["use_shared_resources"] ? "" : var.base_configuration["name_prefix"]}${var.image}"
-  pool             = var.base_configuration["pool"]
-  size             = var.main_disk_size * 1024 * 1024 * 1024
-  count            = var.quantity
+  name     = "${local.domain_names[count.index]}-main-disk"
+  pool     = var.base_configuration["pool"]
+  capacity = var.main_disk_size * 1024 * 1024 * 1024
+  count    = var.quantity
+  target = {
+    format = {
+      type = "qcow2"
+    }
+  }
+  backing_store = {
+    path = local.base_image_path
+    format = {
+      type = "qcow2"
+    }
+  }
 }
 
 resource "libvirt_volume" "data_disk" {
-  name  = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-data-disk"
+  name     = "${local.domain_names[count.index]}-data-disk"
   // needs to be converted to bytes
-  size  = var.additional_disk_size * 1024 * 1024 * 1024
-  pool  = lookup(var.volume_provider_settings, "pool", var.base_configuration["pool"])
-  count = var.additional_disk_size > 0 ? var.quantity : 0
+  capacity = var.additional_disk_size * 1024 * 1024 * 1024
+  pool     = lookup(var.volume_provider_settings, "pool", var.base_configuration["pool"])
+  count    = var.additional_disk_size > 0 ? var.quantity : 0
+  target = {
+    format = {
+      type = "qcow2"
+    }
+  }
 }
 
 resource "libvirt_volume" "database_disk" {
-  name  = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-database-disk"
+  name     = "${local.domain_names[count.index]}-database-disk"
   // needs to be converted to bytes
-  size  = var.second_additional_disk_size * 1024 * 1024 * 1024
-  pool  = lookup(var.volume_provider_settings, "pool", var.base_configuration["pool"])
-  count = var.second_additional_disk_size > 0 ? var.quantity : 0
+  capacity = var.second_additional_disk_size * 1024 * 1024 * 1024
+  pool     = lookup(var.volume_provider_settings, "pool", var.base_configuration["pool"])
+  count    = var.second_additional_disk_size > 0 ? var.quantity : 0
+  target = {
+    format = {
+      type = "qcow2"
+    }
+  }
 }
 
+// the cloud-init, combustion and ignition resources only generate local files: upload them to volumes
 resource "libvirt_cloudinit_disk" "cloudinit_disk" {
-  name             = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-cloudinit-disk"
-  user_data        = local.user_data
-  network_config   = local.network_config
-  pool             = var.base_configuration["pool"]
-  count            = local.cloud_init ? var.quantity : 0
+  name           = "${local.domain_names[count.index]}-cloudinit-disk"
+  user_data      = local.user_data
+  meta_data      = yamlencode({ instance-id = local.domain_names[count.index] })
+  network_config = local.network_config
+  count          = local.cloud_init ? var.quantity : 0
+}
+
+resource "libvirt_volume" "cloudinit_disk" {
+  name  = "${local.domain_names[count.index]}-cloudinit-disk"
+  pool  = var.base_configuration["pool"]
+  count = local.cloud_init ? var.quantity : 0
+  target = {
+    format = {
+      type = "iso"
+    }
+  }
+  create = {
+    content = {
+      url = libvirt_cloudinit_disk.cloudinit_disk[count.index].path
+    }
+  }
 }
 
 resource "libvirt_combustion" "combustion_disk" {
-  name             = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-combustion-disk"
-  pool             = var.base_configuration["pool"]
-  content          = local.combustion_file
-  count            = local.combustion ? var.quantity : 0
+  name    = "${local.domain_names[count.index]}-combustion-disk"
+  content = local.combustion_file
+  count   = local.combustion ? var.quantity : 0
+}
+
+resource "libvirt_volume" "combustion_disk" {
+  name  = "${local.domain_names[count.index]}-combustion-disk"
+  pool  = var.base_configuration["pool"]
+  count = local.combustion ? var.quantity : 0
+  target = {
+    format = {
+      type = "raw"
+    }
+  }
+  create = {
+    content = {
+      url = libvirt_combustion.combustion_disk[count.index].path
+    }
+  }
 }
 
 // combustion config drive: an ISO image labelled "combustion" containing combustion/script
 resource "terraform_data" "combustion_iso" {
   count            = local.combustion_iso ? var.quantity : 0
   triggers_replace = sha1(local.combustion_file)
-  input            = "combustion_isos/${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-combustion.iso"
+  input            = abspath("combustion_isos/${local.domain_names[count.index]}-combustion.iso")
 
   provisioner "local-exec" {
     environment = {
@@ -174,108 +288,190 @@ resource "terraform_data" "combustion_iso" {
 }
 
 resource "libvirt_volume" "combustion_iso" {
-  name   = basename(terraform_data.combustion_iso[count.index].output)
-  pool   = var.base_configuration["pool"]
-  source = terraform_data.combustion_iso[count.index].output
-  format = "raw"
-  count  = local.combustion_iso ? var.quantity : 0
+  name  = basename(terraform_data.combustion_iso[count.index].output)
+  pool  = var.base_configuration["pool"]
+  count = local.combustion_iso ? var.quantity : 0
+  target = {
+    format = {
+      type = "iso"
+    }
+  }
+  create = {
+    content = {
+      url = terraform_data.combustion_iso[count.index].output
+    }
+  }
 }
 
 resource "libvirt_ignition" "ignition_disk" {
-  name             = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}-ignition-disk"
-  pool             = var.base_configuration["pool"]
-  content          = local.ignition_file
-  count            = local.ignition ? var.quantity : 0
+  name    = "${local.domain_names[count.index]}-ignition-disk"
+  content = local.ignition_file
+  count   = local.ignition ? var.quantity : 0
+}
+
+resource "libvirt_volume" "ignition_disk" {
+  name  = "${local.domain_names[count.index]}-ignition-disk"
+  pool  = var.base_configuration["pool"]
+  count = local.ignition ? var.quantity : 0
+  target = {
+    format = {
+      type = "raw"
+    }
+  }
+  create = {
+    content = {
+      url = libvirt_ignition.ignition_disk[count.index].path
+    }
+  }
 }
 
 resource "libvirt_domain" "domain" {
-  name       = "${local.resource_name_prefix}${var.quantity > 1 ? "-${count.index + 1}" : ""}"
-  memory     = local.provider_settings["memory"]
-  vcpu       = local.provider_settings["vcpu"]
-  running    = local.provider_settings["running"]
-  count      = var.quantity
-  qemu_agent = true
+  name        = local.domain_names[count.index]
+  type        = "kvm"
+  memory      = local.provider_settings["memory"]
+  memory_unit = "MiB"
+  vcpu        = local.provider_settings["vcpu"]
+  running     = local.provider_settings["running"]
+  count       = var.quantity
+
+  os = {
+    type         = "hvm"
+    type_arch    = local.arch
+    type_machine = local.machine
+    // aarch64 boots from UEFI flash
+    loader          = local.arch == "aarch64" ? "/usr/share/qemu/aavmf-aarch64-code.bin" : null
+    loader_type     = local.arch == "aarch64" ? "pflash" : null
+    loader_readonly = local.arch == "aarch64" ? "yes" : null
+    sm_bios         = local.smbios != null ? { mode = "sysinfo" } : null
+    boot_menu       = local.pxe_boot ? { enable = "yes" } : null
+  }
+
+  // pseries machines have no ACPI, APIC nor PAE
+  features = local.arch == "ppc64le" ? null : {
+    acpi = !local.raspios
+    apic = local.arch == "x86_64" ? {} : null
+    pae  = local.arch == "x86_64"
+  }
 
   // copy host CPU model to guest to get the vmx flag if present
-  cpu {
-    mode = local.provider_settings["cpu_model"]
+  cpu = {
+    mode     = local.cpu_mode
+    check    = local.arch == "aarch64" ? "none" : null
+    features = [for feature in local.cpu_features : { policy = "require", name = feature }]
   }
 
-  // base disk + additional disks if any + combustion config drive if any
-  // (the provider turns a "file" ending in .iso into a CD-ROM; the volume id is its path on the hypervisor)
-  dynamic "disk" {
-    for_each = concat(
-      length(libvirt_volume.main_disk) == var.quantity ? [{"volume_id" : libvirt_volume.main_disk[count.index].id, "file" : null}] : [],
-      length(libvirt_volume.data_disk) == var.quantity ? [{"volume_id" : libvirt_volume.data_disk[count.index].id, "file" : null}] : [],
-      length(libvirt_volume.database_disk) == var.quantity ? [{"volume_id" : libvirt_volume.database_disk[count.index].id, "file" : null}] : [],
-      length(libvirt_volume.combustion_iso) == var.quantity ? [{"volume_id" : null, "file" : libvirt_volume.combustion_iso[count.index].id}] : []
-    )
-    content {
-      volume_id = disk.value.volume_id
-      file      = disk.value.file
-    }
-  }
+  sys_info = concat(
+    local.smbios != null ? [{ smbios = local.smbios, fw_cfg = null }] : [],
+    // combustion or ignition configuration through the Firmware Configuration Device
+    length(libvirt_volume.combustion_disk) == var.quantity || length(libvirt_volume.ignition_disk) == var.quantity ? [{
+      smbios = null
+      fw_cfg = {
+        entry = [{
+          name  = local.fw_cfg_name
+          // required by the provider, but libvirt considers an empty value as unset
+          value = ""
+          file  = length(libvirt_volume.combustion_disk) == var.quantity ? libvirt_volume.combustion_disk[count.index].path : libvirt_volume.ignition_disk[count.index].path
+        }]
+      }
+    }] : [],
+  )
 
-  cloudinit = length(libvirt_cloudinit_disk.cloudinit_disk) == var.quantity ? libvirt_cloudinit_disk.cloudinit_disk[count.index].id : null
-  coreos_ignition = length(libvirt_ignition.ignition_disk) == var.quantity ? libvirt_ignition.ignition_disk[count.index].id : length(libvirt_combustion.combustion_disk) == var.quantity ? libvirt_combustion.combustion_disk[count.index].id : null
-  fw_cfg_name = local.combustion ? "opt/org.opensuse.combustion/script" : null
-
-  dynamic "network_interface" {
-    for_each = slice(
+  devices = {
+    // base disk + additional disks if any, then the cloud-init or combustion CD-ROM if any
+    disks = concat(
       [
-        {
-          "wait_for_lease" = true
-          "network_name"   = var.base_configuration["network_name"]
-          "network_id"     = null
-          "bridge"         = var.base_configuration["bridge"]
-          "mac"            = local.provider_settings["mac"]
-        },
-        {
-          "wait_for_lease" = false
-          "network_name"   = null
-          "network_id"     = var.base_configuration["additional_network_id"]
-          "bridge"         = null
-          "mac"            = null
-        },
+        for index, volume in concat(
+          [libvirt_volume.main_disk[count.index]],
+          length(libvirt_volume.data_disk) == var.quantity ? [libvirt_volume.data_disk[count.index]] : [],
+          length(libvirt_volume.database_disk) == var.quantity ? [libvirt_volume.database_disk[count.index]] : [],
+        ) : {
+          device = "disk"
+          source = { volume = { pool = volume.pool, volume = volume.name } }
+          target = { dev = "vd${substr("abcdefghijklmnopqrstuvwxyz", index, 1)}", bus = "virtio" }
+          driver = { name = "qemu", type = "qcow2" }
+          // the ppc64le images use 4096-byte sectors
+          block_io = local.arch == "ppc64le" ? { logical_block_size = 4096, physical_block_size = 4096 } : null
+          // PXE-booted machines boot from the network first
+          boot = local.pxe_boot && index == 0 ? { order = 2 } : null
+        }
       ],
-      var.connect_to_base_network ? 0 : 1,
-      var.base_configuration["additional_network"] != null && var.connect_to_additional_network ? 2 : 1,
+      [
+        for volume in concat(
+          length(libvirt_volume.cloudinit_disk) == var.quantity ? [libvirt_volume.cloudinit_disk[count.index]] : [],
+          length(libvirt_volume.combustion_iso) == var.quantity ? [libvirt_volume.combustion_iso[count.index]] : [],
+        ) : {
+          device   = "cdrom"
+          source   = { volume = { pool = volume.pool, volume = volume.name } }
+          target   = local.cdrom_target
+          driver   = { name = "qemu", type = "raw" }
+          block_io = null
+          boot     = null
+        }
+      ],
     )
-    content {
-      wait_for_lease = network_interface.value.wait_for_lease
-      network_id     = network_interface.value.network_id
-      network_name   = network_interface.value.network_name
-      bridge         = network_interface.value.bridge
-      mac            = network_interface.value.mac
-    }
-  }
 
-  console {
-    type           = "pty"
-    target_port    = "0"
-    target_type    = "serial"
-    source_host    = null
-    source_service = null
-  }
+    interfaces = [
+      for interface in local.interfaces : {
+        source = interface.bridge != null ? { bridge = { bridge = interface.bridge }, network = null } : { bridge = null, network = { network = interface.network } }
+        model  = { type = "virtio" }
+        mac    = { address = local.macs[count.index][interface.index] }
+        // only consider IPv4 addresses (IPv6 link-local addresses are always present)
+        wait_for_ip = interface.wait ? { source = "any", network = "0.0.0.0/0", timeout = 300 } : null
+        boot        = local.pxe_boot && interface.bridge == null && interface.index == local.interfaces[0].index ? { order = 1 } : null
+      }
+    ]
 
-  console {
-    type           = "pty"
-    target_port    = "1"
-    target_type    = "virtio"
-    source_host    = null
-    source_service = null
-  }
+    // virtio-scsi controller for the CD-ROMs, as there is no IDE on these machines
+    controllers = concat(
+      local.arch != "x86_64" ? [{ type = "scsi", index = 0, model = "virtio-scsi" }] : [],
+      local.raspios ? [{ type = "usb", index = 0, model = "qemu-xhci" }] : [],
+    )
 
-  graphics {
-    type        = "vnc"
-    listen_type = "address"
-    listen_address = "0.0.0.0"
-    autoport    = true
-  }
+    inputs = local.raspios ? [{ type = "keyboard", bus = "usb" }, { type = "mouse", bus = "usb" }] : null
 
-  xml {
-    xslt = local.provider_settings["xslt"]
+    videos = local.raspios ? [{ model = { type = "virtio", vram = 65536, heads = 1, primary = "yes" } }] : null
+
+    channels = [{
+      source = { unix = {} }
+      target = { virt_io = { name = "org.qemu.guest_agent.0" } }
+    }]
+
+    rngs = local.arch == "aarch64" ? null : [{
+      model   = "virtio"
+      backend = { random = "/dev/urandom" }
+    }]
+
+    // without source, libvirt defaults to pty consoles
+    consoles = [
+      { target = { type = "serial", port = 0 } },
+      { target = { type = "virtio", port = 1 } },
+    ]
+
+    graphics = [{
+      vnc = {
+        auto_port = true
+        listeners = [{ address = { address = "0.0.0.0" } }]
+      }
+    }]
   }
+}
+
+data "libvirt_domain_interface_addresses" "domain" {
+  count  = var.quantity
+  domain = libvirt_domain.domain[count.index].uuid
+  source = "any"
+}
+
+locals {
+  // addresses of the first interface of each domain, and only the IPv4 ones
+  ipaddrs = [
+    for index, addresses in data.libvirt_domain_interface_addresses.domain : flatten([
+      for interface in addresses.interfaces : [
+        for address in interface.addrs : address.addr
+      ] if length(local.interfaces) > 0 && lower(coalesce(interface.hwaddr, "-")) == local.macs[index][local.interfaces[0].index]
+    ])
+  ]
+  ipv4addrs = [for addresses in local.ipaddrs : [for address in addresses : address if !can(regex(":", address))]]
 }
 
 resource "terraform_data" "provisioning" {
@@ -283,7 +479,8 @@ resource "terraform_data" "provisioning" {
 
   triggers_replace = {
     main_volume_id = length(libvirt_volume.main_disk) == var.quantity ? libvirt_volume.main_disk[count.index].id : null
-    domain_id      = length(libvirt_domain.domain) == var.quantity ? libvirt_domain.domain[count.index].id : null
+    // the domain id is the runtime id, that changes at every start: use the UUID
+    domain_id      = length(libvirt_domain.domain) == var.quantity ? libvirt_domain.domain[count.index].uuid : null
     grains_subset = yamlencode(
       {
         domain                    = var.base_configuration["domain"]
@@ -308,7 +505,7 @@ resource "terraform_data" "provisioning" {
   provisioner "local-exec" {
     environment = {
       HOST          = local.overwrite_fqdn != "" ? local.overwrite_fqdn : "${libvirt_domain.domain[count.index].name}.${var.base_configuration["domain"]}"
-      IP_FROM_LEASE = local.overwrite_fqdn == "" ? join(" ", libvirt_domain.domain[count.index].network_interface[0].addresses) : ""
+      IP_FROM_LEASE = local.overwrite_fqdn == "" ? join(" ", local.ipv4addrs[count.index]) : ""
       USE_DHCP_IP   = local.provider_settings["use_dhcp_ip"] ? "true" : "false"
     }
     command = <<-EOF
@@ -361,7 +558,7 @@ resource "terraform_data" "provisioning" {
   connection {
     host     = local.overwrite_fqdn != "" ? local.overwrite_fqdn : (
       local.provider_settings["use_dhcp_ip"]
-      ? [for addr in libvirt_domain.domain[count.index].network_interface[0].addresses : addr if !can(regex(":", addr))][0]
+      ? local.ipv4addrs[count.index][0]
       : "${libvirt_domain.domain[count.index].name}.${var.base_configuration["domain"]}"
     )
     user     = "root"
@@ -439,10 +636,11 @@ resource "terraform_data" "provisioning" {
 output "configuration" {
   depends_on = [libvirt_domain.domain, terraform_data.provisioning]
   value = {
-    ids       = libvirt_domain.domain[*].id
+    ids       = libvirt_domain.domain[*].uuid
     hostnames = [for value_used in libvirt_domain.domain : local.overwrite_fqdn != "" ? local.overwrite_fqdn : "${value_used.name}.${var.base_configuration["domain"]}"]
-    macaddrs  = [for value_used in libvirt_domain.domain : value_used.network_interface[0].mac if length(value_used.network_interface) > 0]
-    private_macs = [for value_used in libvirt_domain.domain : value_used.network_interface[1].mac if length(value_used.network_interface) > 1]
-    ipaddrs  = [for value_used in libvirt_domain.domain : value_used.network_interface[0].addresses if length(value_used.network_interface) > 0]
+    // MAC addresses of the first and of the second interface, whatever networks they are connected to
+    macaddrs     = [for index in range(length(libvirt_domain.domain)) : local.macs[index][local.interfaces[0].index] if length(local.interfaces) > 0]
+    private_macs = [for index in range(length(libvirt_domain.domain)) : local.macs[index][local.interfaces[1].index] if length(local.interfaces) > 1]
+    ipaddrs      = [for index in range(length(libvirt_domain.domain)) : local.ipaddrs[index] if length(local.interfaces) > 0]
   }
 }

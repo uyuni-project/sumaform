@@ -7,9 +7,11 @@
 
 ## Installation
 
-**OpenTofu version**: 1.10.7 (preferred) || **Terraform version**: >= 1.6.0
+**OpenTofu version**: 1.13.11 (preferred) || **Terraform version**: >= 1.6.0
 
-**Libvirt provider version**: 0.8.3
+**Libvirt provider version**: 0.9.9
+
+NOTE: version 0.9 of the libvirt provider is a rewrite that can not use the state of earlier versions. Destroy any deployment made with the libvirt provider 0.8 before upgrading, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#q-how-do-i-upgrade-a-deployment-from-the-libvirt-provider-08).
 
 NOTE: to deploy development versions of SUSE Multi-Linux Manager you will have to have [SUSE's internal CA certificates](http://ca.suse.de/) installed on your system.
 
