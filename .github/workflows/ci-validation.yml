@@ -5,81 +5,128 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the runs of the previous one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  validate_salt:
-    name: Validate Salt states
+  # Which areas the pull request changes, so the other jobs only run when relevant.
+  # Skipped jobs count as successful for required checks. On any doubt, an area counts
+  # as changed, and the jobs also run when this job fails (outputs are then empty).
+  changes:
+    name: Detect changed areas
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      salt: ${{ steps.areas.outputs.salt }}
+      opentofu: ${{ steps.areas.outputs.opentofu }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
-        fetch-depth: 1
-#    - uses: awalsh128/cache-apt-pkgs-action@5902b33ae29014e6ca012c5d8025d4346556bd40 #v1.4.3
-#      with:
-#        packages: salt-common
-#        version: 1.0
-#        execute_install_scripts: true
-    - name: Remove unused third-party apt repositories
-      run: sudo rm -f /etc/apt/sources.list.d/*google* /etc/apt/sources.list.d/*microsoft*
-    - name: Install Salt using bootstrap
+        # The merge commit and its first parent, the base branch it was merged into
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Detect changed areas
+      id: areas
       run: |
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 https://github.com/saltstack/salt-bootstrap/releases/latest/download/bootstrap-salt.sh -o install_salt.sh
-        sudo sh install_salt.sh -P -x python3
-    - name: Validate minion states
-      if: always()
-      run: bash .github/workflows/ci-validation/salt-minion-validation
-    - name: Validate controller states
-      if: always()
-      run: bash .github/workflows/ci-validation/salt-controller-validation
-    - name: Validate mirror states
-      if: always()
-      run: bash .github/workflows/ci-validation/salt-mirror-validation
-    - name: Validate containerized server states
-      if: always()
-      run: bash .github/workflows/ci-validation/salt-server-containerized-validation
+        # changed <area> <paths...>: "false" only when git reports no difference for sure
+        changed() {
+          local area=$1 value=true
+          shift
+          git diff --quiet HEAD^1 HEAD -- "$@" && value=false
+          echo "$area=$value" >> "$GITHUB_OUTPUT"
+          echo "- $area: $value" >> "$GITHUB_STEP_SUMMARY"
+        }
+        echo "### Changed areas" >> "$GITHUB_STEP_SUMMARY"
+        # Changes to this workflow affect every area
+        changed salt salt .github/workflows/ci-validation/salt_render .github/workflows/ci-validation.yml
+        changed opentofu modules backend_modules 'main.tf.*.example' \
+          .github/workflows/ci-validation/tf-validation .github/workflows/ci-validation/susemanager-ci-validation \
+          .github/workflows/ci-validation.yml
+
+  # Renders every combination of salt_render/matrix.yaml, failing on any error
+  validate_salt:
+    name: Validate Salt states
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.salt != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TOOLS: ${{ github.workspace }}/.github/workflows/ci-validation
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7.1.0
+      with:
+        python-version: '3.12'
+    - name: Install Salt and PyYAML
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install --quiet -r "$TOOLS/salt_render/requirements.txt"
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+    - name: Render the states
+      working-directory: ${{ env.TOOLS }}
+      run: |
+        python3 -m salt_render.render "$GITHUB_WORKSPACE/salt" "$RUNNER_TEMP/rendered" --strict
 
   validate_opentofu_config:
     name: Validate opentofu configuration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.opentofu != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
-        fetch-depth: 1
+        persist-credentials: false
     - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 #v2.0.2
       with:
         tofu_version: 1.10.7
     - name: Validate configuration using example files
-      run: .github/workflows/ci-validation/opentofu-validation
+      run: .github/workflows/ci-validation/tf-validation tofu
 
+  # Oldest Terraform version supported, see required_version in the examples
   validate_terraform_config:
     name: Validate terraform configuration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.opentofu != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
-        fetch-depth: 1
+        persist-credentials: false
     - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e #v4.0.1
       with:
         terraform_version: 1.6.0
     - name: Validate configuration using example files
-      run: .github/workflows/ci-validation/terraform-validation
+      run: .github/workflows/ci-validation/tf-validation terraform
 
   validate_susemanager_ci_config:
     name: Validate susemanager-ci configurations
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.opentofu != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       FEILONG_VERSION: 0.0.10
       FEILONG_SHA256: f1c378b5f885b35be38bf4618769dbdb773b7bb3b4b16d13a6e6b99f42e5215c
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
-        fetch-depth: 1
+        persist-credentials: false
     - name: Checkout susemanager-ci
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
         repository: SUSE/susemanager-ci
         ref: master
         path: susemanager-ci
-        fetch-depth: 1
         persist-credentials: false
     - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 #v2.0.2
       with:
@@ -97,3 +144,56 @@ jobs:
       env:
         PROVIDER_MIRROR: ${{ runner.temp }}/providers
       run: .github/workflows/ci-validation/susemanager-ci-validation susemanager-ci
+
+  salt_render_diff:
+    name: Salt render diff across product versions
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.salt != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TOOLS: ${{ github.workspace }}/pr/.github/workflows/ci-validation
+    steps:
+    - name: Checkout the pull request
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      with:
+        # The merge commit and its first parent, the base branch it was merged into
+        fetch-depth: 2
+        path: pr
+        persist-credentials: false
+    - name: Checkout the base branch
+      run: git -C pr worktree add --detach "$GITHUB_WORKSPACE/base" HEAD^1
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7.1.0
+      with:
+        python-version: '3.12'
+    - name: Install Salt and PyYAML
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install --quiet -r "$TOOLS/salt_render/requirements.txt"
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+    - name: Test the render diff tooling
+      working-directory: ${{ env.TOOLS }}
+      run: python3 -m unittest discover -s .
+    # Both sides are rendered with the matrix and tooling of the pull request
+    - name: Render the pull request
+      working-directory: ${{ env.TOOLS }}
+      run: python3 -m salt_render.render "$GITHUB_WORKSPACE/pr/salt" "$GITHUB_WORKSPACE/rendered/pr"
+    - name: Render the base branch
+      working-directory: ${{ env.TOOLS }}
+      run: python3 -m salt_render.render "$GITHUB_WORKSPACE/base/salt" "$GITHUB_WORKSPACE/rendered/base"
+    - name: Compare the renders
+      working-directory: ${{ env.TOOLS }}
+      env:
+        PR_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        python3 -m salt_render.report "$GITHUB_WORKSPACE/rendered/base" "$GITHUB_WORKSPACE/rendered/pr" \
+          --summary "$GITHUB_STEP_SUMMARY" --diff "$GITHUB_WORKSPACE/rendered/salt-render.diff" \
+          --base-ref "$(git -C "$GITHUB_WORKSPACE/pr" rev-parse --short HEAD^1)" --pr-ref "${PR_SHA::7}"
+    - name: Upload the renders and the full diff
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+      with:
+        name: salt-render-diff
+        path: rendered/
+        if-no-files-found: ignore

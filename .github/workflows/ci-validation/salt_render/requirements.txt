@@ -1,0 +1,4 @@
+# Used by the Salt render diff, in CI and locally (see README.md)
+# Pinned exactly: a new release can change the rendered output. To bump, see README.md.
+salt==3008.5
+PyYAML==6.0.4

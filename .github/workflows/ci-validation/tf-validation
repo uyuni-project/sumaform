@@ -1,5 +1,9 @@
 #! /bin/bash
+# Validate, apply and destroy the example configurations with the 'null' backend
+# Usage: tf-validation <tofu|terraform>
 set -xe
+BIN=${1:?Usage: $0 <tofu|terraform>}
+
 # Hack for azure example
 sed -i '/feature */d' main.tf.azure.example
 # Complete missing passwords in example files
@@ -13,13 +17,13 @@ ln -sfn ../backend_modules/null modules/backend
 
 # validate examples
 for tf_file in main.tf.*.example; do
-  echo "::notice::Validating $tf_file..."
-  cp $tf_file main.tf
-  # Uncomment for OpenTofu detailed logging
-  # export TOFU_LOG=TRACE
-  tofu init -input=false
-  tofu validate
-  tofu apply -auto-approve
-  tofu destroy -auto-approve
+  echo "::notice::Validating $tf_file with $BIN..."
+  cp "$tf_file" main.tf
+  # Uncomment for detailed logging
+  # export TOFU_LOG=TRACE TF_LOG=TRACE
+  "$BIN" init -input=false
+  "$BIN" validate
+  "$BIN" apply -auto-approve
+  "$BIN" destroy -auto-approve
   echo
 done

@@ -1,0 +1,126 @@
+# Combinations rendered by the Salt render diff (ci-validation.yml, job salt_render_diff):
+# every product version x every role x the OS profiles of that role.
+
+product_versions:
+  - 5.1-nightly
+  - 5.1-released
+  - 5.2-nightly
+  - 5.2-released
+  - head
+  - head-staging
+  - uyuni-master
+  - uyuni-released
+
+# OS profiles each role is rendered on ("all": every profile below)
+roles:
+  minion: all
+  # Minions with evil-minions, on the OSes of each case in salt/repos/tools.sls
+  evil_minion: [sles15sp6, sles15sp7, sles160, slemicro55, slmicro61, leap160, tumbleweed]
+  build_host: [sles15sp7, sles160, slmicro61]
+  server_containerized: &container_hosts [slmicro61, slmicro62, sles15sp7, sles160, leap160, tumbleweed]
+  proxy_containerized: *container_hosts
+  # Deployed on Leap 16.0 by default (modules/controller, modules/mirror)
+  controller: [leap160]
+  mirror: [leap160]
+
+# OS grains as Salt reports them on the real systems, since the states branch on them.
+# Required: os, os_family, osfullname, osrelease (quoted), oscodename.
+# Optional: cpuarch (default x86_64), transactional and selinux (default false),
+# osfinger (default derived like Salt does).
+# Derived: osmajorrelease, osrelease_info, osarch, osfinger.
+# To add an OS, add a line; to remove one, delete its line and its uses in "roles".
+os_profiles:
+  sles12sp5: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "12.5", oscodename: SUSE Linux Enterprise Server 12 SP5}
+  sles15sp4: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "15.4", oscodename: SUSE Linux Enterprise Server 15 SP4}
+  sles15sp5: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "15.5", oscodename: SUSE Linux Enterprise Server 15 SP5}
+  sles15sp6: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "15.6", oscodename: SUSE Linux Enterprise Server 15 SP6}
+  sles15sp7: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "15.7", oscodename: SUSE Linux Enterprise Server 15 SP7}
+  sles160: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "16.0", oscodename: SUSE Linux Enterprise Server 16.0, selinux: true}
+  sles161: {os: SUSE, os_family: Suse, osfullname: SLES, osrelease: "16.1", oscodename: SUSE Linux Enterprise Server 16.1, selinux: true}
+  leap156: {os: SUSE, os_family: Suse, osfullname: Leap, osrelease: "15.6", oscodename: openSUSE Leap 15.6}
+  leap160: {os: SUSE, os_family: Suse, osfullname: Leap, osrelease: "16.0", oscodename: openSUSE Leap 16.0, selinux: true}
+  # ARM minions use different repository paths
+  leap160-aarch64: {os: SUSE, os_family: Suse, osfullname: Leap, osrelease: "16.0", oscodename: openSUSE Leap 16.0, cpuarch: aarch64, selinux: true}
+  tumbleweed: {os: SUSE, os_family: Suse, osfullname: openSUSE Tumbleweed, osrelease: "20261130", oscodename: openSUSE Tumbleweed, selinux: true}
+  slemicro55: {os: SUSE, os_family: Suse, osfullname: SLE Micro, osrelease: "5.5", oscodename: SUSE Linux Enterprise Micro 5.5, transactional: true}
+  slmicro60: {os: SUSE, os_family: Suse, osfullname: SL-Micro, osrelease: "6.0", oscodename: SUSE Linux Micro 6.0, transactional: true, selinux: true}
+  slmicro61: {os: SUSE, os_family: Suse, osfullname: SL-Micro, osrelease: "6.1", oscodename: SUSE Linux Micro 6.1, transactional: true, selinux: true}
+  slmicro62: {os: SUSE, os_family: Suse, osfullname: SL-Micro, osrelease: "6.2", oscodename: SUSE Linux Micro 6.2, transactional: true, selinux: true}
+  almalinux8: {os: AlmaLinux, os_family: RedHat, osfullname: AlmaLinux, osrelease: "8.10", oscodename: Cerulean Leopard, selinux: true}
+  almalinux9: {os: AlmaLinux, os_family: RedHat, osfullname: AlmaLinux, osrelease: "9.6", oscodename: Sage Margay, selinux: true}
+  almalinux10: {os: AlmaLinux, os_family: RedHat, osfullname: AlmaLinux, osrelease: "10.0", oscodename: Purple Lion, selinux: true}
+  rocky8: {os: Rocky, os_family: RedHat, osfullname: Rocky Linux, osrelease: "8.10", oscodename: Green Obsidian, selinux: true}
+  rocky9: {os: Rocky, os_family: RedHat, osfullname: Rocky Linux, osrelease: "9.6", oscodename: Blue Onyx, selinux: true}
+  rocky10: {os: Rocky, os_family: RedHat, osfullname: Rocky Linux, osrelease: "10.0", oscodename: Red Quartz, selinux: true}
+  oraclelinux9: {os: OEL, os_family: RedHat, osfullname: Oracle Linux Server, osrelease: "9.7", oscodename: "", selinux: true}
+  centos7: {os: CentOS, os_family: RedHat, osfullname: CentOS Linux, osrelease: "7.9.2009", oscodename: Core, selinux: true}
+  amazonlinux2023: {os: Amazon, os_family: RedHat, osfullname: Amazon Linux, osrelease: "2023", oscodename: "", selinux: true}
+  openeuler2403: {os: openEuler, os_family: RedHat, osfullname: openEuler, osrelease: "24.03", oscodename: LTS-SP1, selinux: true}
+  ubuntu2204: {os: Ubuntu, os_family: Debian, osfullname: Ubuntu, osrelease: "22.04", oscodename: jammy}
+  ubuntu2404: {os: Ubuntu, os_family: Debian, osfullname: Ubuntu, osrelease: "24.04", oscodename: noble}
+  ubuntu2604: {os: Ubuntu, os_family: Debian, osfullname: Ubuntu, osrelease: "26.04", oscodename: resolute}
+  debian12: {os: Debian, os_family: Debian, osfullname: Debian, osrelease: "12", oscodename: bookworm}
+  debian13: {os: Debian, os_family: Debian, osfullname: Debian, osrelease: "13", oscodename: trixie}
+
+# Grains set on every combination, covering as many conditions as possible
+common_grains:
+  install_salt_bundle: true
+  gpg_keys: [testkey.pub]
+  domain: tf.local
+  use_avahi: 0
+  timezone: Europe/Berlin
+  use_ntp: true
+  ipv6: {accept_ra: true, enable: true}
+  additional_repos: {testrepo: "http://example.com/testrepo"}
+  additional_certs: {testcert: "http://example.com/testcert"}
+  additional_packages: [testpkg]
+  authorized_keys: ["ssh-rsa 1233= root@sumaform.git"]
+  reset_ids: true
+  use_os_released_updates: true
+  swap_file_size: 1024
+  mirror: mirror.tf.local
+  testsuite: true
+
+# Grains set per role; "roles" sets the Salt roles when they differ from the matrix role
+role_grains:
+  minion:
+    server: server.tf.local
+  evil_minion:
+    roles: [minion]
+    server: server.tf.local
+    evil_minion_count: 10
+    evil_minion_slowdown_factor: 0.0
+  build_host:
+    server: server.tf.local
+  server_containerized:
+    skip_changelog_import: true
+    disable_download_tokens: true
+    mgr_sync_autologin: true
+    monitored: true
+    forward_registration: true
+    wait_for_reposync: true
+    channels: [test-channel]
+    cloned_channels: [{prefix: clone, date: "1970-01-01", channels: [test-channel]}]
+    create_sample_channel: true
+    create_sample_activation_key: true
+    create_sample_bootstrap_script: true
+    publish_private_ssl_key: true
+    container_registry: containers.example.com
+    container_runtime: podman
+    provision: true
+  proxy_containerized:
+    server: server.tf.local
+    container_registry: containers.example.com
+    container_runtime: podman
+    provision: true
+  controller:
+    git_repo: https://github.com/uyuni-project/uyuni.git
+    branch: master
+    server: server.tf.local
+    proxy: proxy.tf.local
+    minion: minion.tf.local
+    build_host: build-host.tf.local
+  mirror:
+    data_disk_device: vdb
+    data_disk_fstype: ext4
+    synchronize_immediately: true

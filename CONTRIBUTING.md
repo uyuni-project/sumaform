@@ -73,3 +73,5 @@ osc commit
 ### Salt states and OpenTofu modules
 
 Those are tracked in this project. [Pull Requests](https://help.github.com/articles/about-pull-requests/) can be created with a free account, write access is given to meritable community members.
+
+The CI renders the Salt states for every product version, role and OS on each pull request, and shows what your change modifies in the summary of the `Salt render diff across product versions` job. When adding or removing an OS or a product version, update the matrix as described in [the Salt render diff README](.github/workflows/ci-validation/salt_render/README.md).
