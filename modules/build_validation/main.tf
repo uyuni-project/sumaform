@@ -11,6 +11,12 @@ locals {
 
   server_configuration = module.server_containerized[0].configuration
   proxy_configuration = length(module.proxy_containerized) > 0 ? module.proxy_containerized[0].configuration : local.empty_server_proxy_config
+  // The controller only needs the names and MAC addresses of the other hosts, not for them to be provisioned:
+  // use the configurations available once the VMs exist, so that it does not wait for every other host.
+  // try() instead of length(module.x) > 0: a reference to a whole module depends on all its outputs,
+  // including the configuration that is only available once the host is provisioned
+  early_server_configuration = module.server_containerized[0].early_configuration
+  early_proxy_configuration = try(module.proxy_containerized[0].early_configuration, local.empty_server_proxy_config)
   empty_minion_config = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
   empty_terminal_config = { private_mac = null, private_ip = null, private_name = null, image = null }
   empty_server_proxy_config = { hostname = null }
@@ -919,7 +925,9 @@ module "salt_migration_minion" {
     mac    = var.environment_configuration.salt_migration_minion.mac
     memory = try(var.environment_configuration.salt_migration_minion.memory, var.minion_memory)
   }, try({ vcpu = var.environment_configuration.salt_migration_minion.vcpu }, {}))
-  server_configuration    = local.server_configuration
+  // Only the name of the server is needed, to write it in the configuration of the minion: it retries to connect
+  // until the server is there, the test waits for its key. No need to wait for the server to be provisioned
+  server_configuration    = local.early_server_configuration
   auto_connect_to_master  = true
   use_os_released_updates = false
   ssh_key_path            = var.controller_public_ssh_key_path
@@ -1800,116 +1808,116 @@ module "controller" {
   auth_registry_username   = try(var.environment_configuration.controller.auth_registry_username, null)
   auth_registry_password   = try(var.environment_configuration.controller.auth_registry_password, null)
 
-  server_configuration  = local.server_configuration
-  proxy_configuration   = local.proxy_configuration
+  server_configuration  = local.early_server_configuration
+  proxy_configuration   = local.early_proxy_configuration
 
-  server2_configuration = length(module.server2_containerized) > 0 ? module.server2_containerized[0].configuration : local.empty_server_proxy_config
-  server3_configuration = length(module.server3_containerized) > 0 ? module.server3_containerized[0].configuration : local.empty_server_proxy_config
-  server4_configuration = length(module.server4_containerized) > 0 ? module.server4_containerized[0].configuration : local.empty_server_proxy_config
-  proxy2_configuration  = length(module.proxy2_containerized) > 0 ? module.proxy2_containerized[0].configuration : local.empty_server_proxy_config
-  proxy3_configuration  = length(module.proxy3_containerized) > 0 ? module.proxy3_containerized[0].configuration : local.empty_server_proxy_config
+  server2_configuration = try(module.server2_containerized[0].early_configuration, local.empty_server_proxy_config)
+  server3_configuration = try(module.server3_containerized[0].early_configuration, local.empty_server_proxy_config)
+  server4_configuration = try(module.server4_containerized[0].early_configuration, local.empty_server_proxy_config)
+  proxy2_configuration  = try(module.proxy2_containerized[0].early_configuration, local.empty_server_proxy_config)
+  proxy3_configuration  = try(module.proxy3_containerized[0].early_configuration, local.empty_server_proxy_config)
 
-  sles12sp5_minion_configuration    = length(module.sles12sp5_minion) > 0 ? module.sles12sp5_minion[0].configuration : local.empty_minion_config
-  sles12sp5_sshminion_configuration = length(module.sles12sp5_sshminion) > 0 ? module.sles12sp5_sshminion[0].configuration : local.empty_minion_config
+  sles12sp5_minion_configuration    = try(module.sles12sp5_minion[0].early_configuration, local.empty_minion_config)
+  sles12sp5_sshminion_configuration = try(module.sles12sp5_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp4_minion_configuration    = length(module.sles15sp4_minion) > 0 ? module.sles15sp4_minion[0].configuration : local.empty_minion_config
-  sles15sp4_sshminion_configuration = length(module.sles15sp4_sshminion) > 0 ? module.sles15sp4_sshminion[0].configuration : local.empty_minion_config
+  sles15sp4_minion_configuration    = try(module.sles15sp4_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp4_sshminion_configuration = try(module.sles15sp4_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp5_minion_configuration    = length(module.sles15sp5_minion) > 0 ? module.sles15sp5_minion[0].configuration : local.empty_minion_config
-  sles15sp5_sshminion_configuration = length(module.sles15sp5_sshminion) > 0 ? module.sles15sp5_sshminion[0].configuration : local.empty_minion_config
+  sles15sp5_minion_configuration    = try(module.sles15sp5_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp5_sshminion_configuration = try(module.sles15sp5_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp6_minion_configuration    = length(module.sles15sp6_minion) > 0 ? module.sles15sp6_minion[0].configuration : local.empty_minion_config
-  sles15sp6_sshminion_configuration = length(module.sles15sp6_sshminion) > 0 ? module.sles15sp6_sshminion[0].configuration : local.empty_minion_config
+  sles15sp6_minion_configuration    = try(module.sles15sp6_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp6_sshminion_configuration = try(module.sles15sp6_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp7_minion_configuration    = length(module.sles15sp7_minion) > 0 ? module.sles15sp7_minion[0].configuration : local.empty_minion_config
-  sles15sp7_sshminion_configuration = length(module.sles15sp7_sshminion) > 0 ? module.sles15sp7_sshminion[0].configuration : local.empty_minion_config
-  sles160_minion_configuration      = length(module.sles160_minion) > 0 ? module.sles160_minion[0].configuration : local.empty_minion_config
-  sles160_sshminion_configuration   = length(module.sles160_sshminion) > 0 ? module.sles160_sshminion[0].configuration : local.empty_minion_config
-  slesforsap15sp5_minion_configuration = length(module.slesforsap15sp5_minion) > 0 ? module.slesforsap15sp5_minion[0].configuration : local.empty_minion_config
-  slesforsap15sp6_minion_configuration = length(module.slesforsap15sp6_minion) > 0 ? module.slesforsap15sp6_minion[0].configuration : local.empty_minion_config
-  slesforsap15sp7_minion_configuration = length(module.slesforsap15sp7_minion) > 0 ? module.slesforsap15sp7_minion[0].configuration : local.empty_minion_config
-  slesforsap160_minion_configuration = length(module.slesforsap160_minion) > 0 ? module.slesforsap160_minion[0].configuration : local.empty_minion_config
-  sles161_minion_configuration      = length(module.sles161_minion) > 0 ? module.sles161_minion[0].configuration : local.empty_minion_config
-  slesforsap161_minion_configuration = length(module.slesforsap161_minion) > 0 ? module.slesforsap161_minion[0].configuration : local.empty_minion_config
-  sles161_sshminion_configuration   = length(module.sles161_sshminion) > 0 ? module.sles161_sshminion[0].configuration : local.empty_minion_config
+  sles15sp7_minion_configuration    = try(module.sles15sp7_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp7_sshminion_configuration = try(module.sles15sp7_sshminion[0].early_configuration, local.empty_minion_config)
+  sles160_minion_configuration      = try(module.sles160_minion[0].early_configuration, local.empty_minion_config)
+  sles160_sshminion_configuration   = try(module.sles160_sshminion[0].early_configuration, local.empty_minion_config)
+  slesforsap15sp5_minion_configuration = try(module.slesforsap15sp5_minion[0].early_configuration, local.empty_minion_config)
+  slesforsap15sp6_minion_configuration = try(module.slesforsap15sp6_minion[0].early_configuration, local.empty_minion_config)
+  slesforsap15sp7_minion_configuration = try(module.slesforsap15sp7_minion[0].early_configuration, local.empty_minion_config)
+  slesforsap160_minion_configuration = try(module.slesforsap160_minion[0].early_configuration, local.empty_minion_config)
+  sles161_minion_configuration      = try(module.sles161_minion[0].early_configuration, local.empty_minion_config)
+  slesforsap161_minion_configuration = try(module.slesforsap161_minion[0].early_configuration, local.empty_minion_config)
+  sles161_sshminion_configuration   = try(module.sles161_sshminion[0].early_configuration, local.empty_minion_config)
 
 
-  alma8_minion_configuration     = length(module.alma8_minion) > 0 ? module.alma8_minion[0].configuration : local.empty_minion_config
-  alma8_sshminion_configuration  = length(module.alma8_sshminion) > 0 ? module.alma8_sshminion[0].configuration : local.empty_minion_config
-  alma9_minion_configuration     = length(module.alma9_minion) > 0 ? module.alma9_minion[0].configuration : local.empty_minion_config
-  alma9_sshminion_configuration  = length(module.alma9_sshminion) > 0 ? module.alma9_sshminion[0].configuration : local.empty_minion_config
-  alma10_minion_configuration    = length(module.alma10_minion) > 0 ? module.alma10_minion[0].configuration : local.empty_minion_config
-  alma10_sshminion_configuration = length(module.alma10_sshminion) > 0 ? module.alma10_sshminion[0].configuration : local.empty_minion_config
+  alma8_minion_configuration     = try(module.alma8_minion[0].early_configuration, local.empty_minion_config)
+  alma8_sshminion_configuration  = try(module.alma8_sshminion[0].early_configuration, local.empty_minion_config)
+  alma9_minion_configuration     = try(module.alma9_minion[0].early_configuration, local.empty_minion_config)
+  alma9_sshminion_configuration  = try(module.alma9_sshminion[0].early_configuration, local.empty_minion_config)
+  alma10_minion_configuration    = try(module.alma10_minion[0].early_configuration, local.empty_minion_config)
+  alma10_sshminion_configuration = try(module.alma10_sshminion[0].early_configuration, local.empty_minion_config)
 
-  amazon2023_minion_configuration    = length(module.amazon2023_minion) > 0 ? module.amazon2023_minion[0].configuration : local.empty_minion_config
-  amazon2023_sshminion_configuration = length(module.amazon2023_sshminion) > 0 ? module.amazon2023_sshminion[0].configuration : local.empty_minion_config
+  amazon2023_minion_configuration    = try(module.amazon2023_minion[0].early_configuration, local.empty_minion_config)
+  amazon2023_sshminion_configuration = try(module.amazon2023_sshminion[0].early_configuration, local.empty_minion_config)
 
-  centos7_minion_configuration    = length(module.centos7_minion) > 0 ? module.centos7_minion[0].configuration : local.empty_minion_config
-  centos7_sshminion_configuration = length(module.centos7_sshminion) > 0 ? module.centos7_sshminion[0].configuration : local.empty_minion_config
+  centos7_minion_configuration    = try(module.centos7_minion[0].early_configuration, local.empty_minion_config)
+  centos7_sshminion_configuration = try(module.centos7_sshminion[0].early_configuration, local.empty_minion_config)
 
-  liberty9_minion_configuration     = length(module.liberty9_minion) > 0 ? module.liberty9_minion[0].configuration : local.empty_minion_config
-  liberty9_sshminion_configuration  = length(module.liberty9_sshminion) > 0 ? module.liberty9_sshminion[0].configuration : local.empty_minion_config
-  liberty10_minion_configuration    = length(module.liberty10_minion) > 0 ? module.liberty10_minion[0].configuration : local.empty_minion_config
-  liberty10_sshminion_configuration = length(module.liberty10_sshminion) > 0 ? module.liberty10_sshminion[0].configuration : local.empty_minion_config
+  liberty9_minion_configuration     = try(module.liberty9_minion[0].early_configuration, local.empty_minion_config)
+  liberty9_sshminion_configuration  = try(module.liberty9_sshminion[0].early_configuration, local.empty_minion_config)
+  liberty10_minion_configuration    = try(module.liberty10_minion[0].early_configuration, local.empty_minion_config)
+  liberty10_sshminion_configuration = try(module.liberty10_sshminion[0].early_configuration, local.empty_minion_config)
 
-  oracle9_minion_configuration     = length(module.oracle9_minion) > 0 ? module.oracle9_minion[0].configuration : local.empty_minion_config
-  oracle9_sshminion_configuration  = length(module.oracle9_sshminion) > 0 ? module.oracle9_sshminion[0].configuration : local.empty_minion_config
-  oracle10_minion_configuration    = length(module.oracle10_minion) > 0 ? module.oracle10_minion[0].configuration : local.empty_minion_config
-  oracle10_sshminion_configuration = length(module.oracle10_sshminion) > 0 ? module.oracle10_sshminion[0].configuration : local.empty_minion_config
+  oracle9_minion_configuration     = try(module.oracle9_minion[0].early_configuration, local.empty_minion_config)
+  oracle9_sshminion_configuration  = try(module.oracle9_sshminion[0].early_configuration, local.empty_minion_config)
+  oracle10_minion_configuration    = try(module.oracle10_minion[0].early_configuration, local.empty_minion_config)
+  oracle10_sshminion_configuration = try(module.oracle10_sshminion[0].early_configuration, local.empty_minion_config)
 
-  rhel7_minion_configuration     = length(module.rhel7_minion) > 0 ? module.rhel7_minion[0].configuration : local.empty_minion_config
-  rhel7_sshminion_configuration  = length(module.rhel7_sshminion) > 0 ? module.rhel7_sshminion[0].configuration : local.empty_minion_config
-  rhel8_minion_configuration     = length(module.rhel8_minion) > 0 ? module.rhel8_minion[0].configuration : local.empty_minion_config
-  rhel8_sshminion_configuration  = length(module.rhel8_sshminion) > 0 ? module.rhel8_sshminion[0].configuration : local.empty_minion_config
-  rhel9_minion_configuration     = length(module.rhel9_minion) > 0 ? module.rhel9_minion[0].configuration : local.empty_minion_config
-  rhel9_sshminion_configuration  = length(module.rhel9_sshminion) > 0 ? module.rhel9_sshminion[0].configuration : local.empty_minion_config
-  rhel10_minion_configuration    = length(module.rhel10_minion) > 0 ? module.rhel10_minion[0].configuration : local.empty_minion_config
-  rhel10_sshminion_configuration = length(module.rhel10_sshminion) > 0 ? module.rhel10_sshminion[0].configuration : local.empty_minion_config
+  rhel7_minion_configuration     = try(module.rhel7_minion[0].early_configuration, local.empty_minion_config)
+  rhel7_sshminion_configuration  = try(module.rhel7_sshminion[0].early_configuration, local.empty_minion_config)
+  rhel8_minion_configuration     = try(module.rhel8_minion[0].early_configuration, local.empty_minion_config)
+  rhel8_sshminion_configuration  = try(module.rhel8_sshminion[0].early_configuration, local.empty_minion_config)
+  rhel9_minion_configuration     = try(module.rhel9_minion[0].early_configuration, local.empty_minion_config)
+  rhel9_sshminion_configuration  = try(module.rhel9_sshminion[0].early_configuration, local.empty_minion_config)
+  rhel10_minion_configuration    = try(module.rhel10_minion[0].early_configuration, local.empty_minion_config)
+  rhel10_sshminion_configuration = try(module.rhel10_sshminion[0].early_configuration, local.empty_minion_config)
 
-  rocky8_minion_configuration     = length(module.rocky8_minion) > 0 ? module.rocky8_minion[0].configuration : local.empty_minion_config
-  rocky8_sshminion_configuration  = length(module.rocky8_sshminion) > 0 ? module.rocky8_sshminion[0].configuration : local.empty_minion_config
-  rocky9_minion_configuration     = length(module.rocky9_minion) > 0 ? module.rocky9_minion[0].configuration : local.empty_minion_config
-  rocky9_sshminion_configuration  = length(module.rocky9_sshminion) > 0 ? module.rocky9_sshminion[0].configuration : local.empty_minion_config
-  rocky10_minion_configuration    = length(module.rocky10_minion) > 0 ? module.rocky10_minion[0].configuration : local.empty_minion_config
-  rocky10_sshminion_configuration = length(module.rocky10_sshminion) > 0 ? module.rocky10_sshminion[0].configuration : local.empty_minion_config
+  rocky8_minion_configuration     = try(module.rocky8_minion[0].early_configuration, local.empty_minion_config)
+  rocky8_sshminion_configuration  = try(module.rocky8_sshminion[0].early_configuration, local.empty_minion_config)
+  rocky9_minion_configuration     = try(module.rocky9_minion[0].early_configuration, local.empty_minion_config)
+  rocky9_sshminion_configuration  = try(module.rocky9_sshminion[0].early_configuration, local.empty_minion_config)
+  rocky10_minion_configuration    = try(module.rocky10_minion[0].early_configuration, local.empty_minion_config)
+  rocky10_sshminion_configuration = try(module.rocky10_sshminion[0].early_configuration, local.empty_minion_config)
 
-  ubuntu2204_minion_configuration    = length(module.ubuntu2204_minion) > 0 ? module.ubuntu2204_minion[0].configuration : local.empty_minion_config
-  ubuntu2204_sshminion_configuration = length(module.ubuntu2204_sshminion) > 0 ? module.ubuntu2204_sshminion[0].configuration : local.empty_minion_config
-  ubuntu2404_minion_configuration    = length(module.ubuntu2404_minion) > 0 ? module.ubuntu2404_minion[0].configuration : local.empty_minion_config
-  ubuntu2404_sshminion_configuration = length(module.ubuntu2404_sshminion) > 0 ? module.ubuntu2404_sshminion[0].configuration : local.empty_minion_config
-  ubuntu2604_minion_configuration    = length(module.ubuntu2604_minion) > 0 ? module.ubuntu2604_minion[0].configuration : local.empty_minion_config
-  ubuntu2604_sshminion_configuration = length(module.ubuntu2604_sshminion) > 0 ? module.ubuntu2604_sshminion[0].configuration : local.empty_minion_config
+  ubuntu2204_minion_configuration    = try(module.ubuntu2204_minion[0].early_configuration, local.empty_minion_config)
+  ubuntu2204_sshminion_configuration = try(module.ubuntu2204_sshminion[0].early_configuration, local.empty_minion_config)
+  ubuntu2404_minion_configuration    = try(module.ubuntu2404_minion[0].early_configuration, local.empty_minion_config)
+  ubuntu2404_sshminion_configuration = try(module.ubuntu2404_sshminion[0].early_configuration, local.empty_minion_config)
+  ubuntu2604_minion_configuration    = try(module.ubuntu2604_minion[0].early_configuration, local.empty_minion_config)
+  ubuntu2604_sshminion_configuration = try(module.ubuntu2604_sshminion[0].early_configuration, local.empty_minion_config)
 
-  debian13_minion_configuration    = length(module.debian13_minion) > 0 ? module.debian13_minion[0].configuration : local.empty_minion_config
-  debian13_sshminion_configuration = length(module.debian13_sshminion) > 0 ? module.debian13_sshminion[0].configuration : local.empty_minion_config
+  debian13_minion_configuration    = try(module.debian13_minion[0].early_configuration, local.empty_minion_config)
+  debian13_sshminion_configuration = try(module.debian13_sshminion[0].early_configuration, local.empty_minion_config)
 
-  opensuse161arm_minion_configuration    = length(module.opensuse161arm_minion) > 0 ? module.opensuse161arm_minion[0].configuration : local.empty_minion_config
-  opensuse161arm_sshminion_configuration = length(module.opensuse161arm_sshminion) > 0 ? module.opensuse161arm_sshminion[0].configuration : local.empty_minion_config
-  opensuse161ppc_minion_configuration    = length(module.opensuse161ppc_minion) > 0 ? module.opensuse161ppc_minion[0].configuration : local.empty_minion_config
-  opensuse161ppc_sshminion_configuration = length(module.opensuse161ppc_sshminion) > 0 ? module.opensuse161ppc_sshminion[0].configuration : local.empty_minion_config
-  raspios13_minion_configuration         = length(module.raspios13_minion) > 0 ? module.raspios13_minion[0].configuration : local.empty_minion_config
-  raspios13_sshminion_configuration      = length(module.raspios13_sshminion) > 0 ? module.raspios13_sshminion[0].configuration : local.empty_minion_config
+  opensuse161arm_minion_configuration    = try(module.opensuse161arm_minion[0].early_configuration, local.empty_minion_config)
+  opensuse161arm_sshminion_configuration = try(module.opensuse161arm_sshminion[0].early_configuration, local.empty_minion_config)
+  opensuse161ppc_minion_configuration    = try(module.opensuse161ppc_minion[0].early_configuration, local.empty_minion_config)
+  opensuse161ppc_sshminion_configuration = try(module.opensuse161ppc_sshminion[0].early_configuration, local.empty_minion_config)
+  raspios13_minion_configuration         = try(module.raspios13_minion[0].early_configuration, local.empty_minion_config)
+  raspios13_sshminion_configuration      = try(module.raspios13_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp5s390_minion_configuration    = length(module.sles15sp5s390_minion) > 0 ? module.sles15sp5s390_minion[0].configuration : local.empty_minion_config
-  sles15sp5s390_sshminion_configuration = length(module.sles15sp5s390_sshminion) > 0 ? module.sles15sp5s390_sshminion[0].configuration : local.empty_minion_config
+  sles15sp5s390_minion_configuration    = try(module.sles15sp5s390_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp5s390_sshminion_configuration = try(module.sles15sp5s390_sshminion[0].early_configuration, local.empty_minion_config)
 
-  salt_migration_minion_configuration = length(module.salt_migration_minion) > 0 ? module.salt_migration_minion[0].configuration : local.empty_minion_config
+  salt_migration_minion_configuration = try(module.salt_migration_minion[0].early_configuration, local.empty_minion_config)
 
-  slemicro53_minion_configuration  = length(module.slemicro53_minion) > 0 ? module.slemicro53_minion[0].configuration : local.empty_minion_config
-  slemicro54_minion_configuration  = length(module.slemicro54_minion) > 0 ? module.slemicro54_minion[0].configuration : local.empty_minion_config
-  slemicro55_minion_configuration  = length(module.slemicro55_minion) > 0 ? module.slemicro55_minion[0].configuration : local.empty_minion_config
-  slmicro60_minion_configuration   = length(module.slmicro60_minion) > 0 ? module.slmicro60_minion[0].configuration : local.empty_minion_config
-  slmicro61_minion_configuration   = length(module.slmicro61_minion) > 0 ? module.slmicro61_minion[0].configuration : local.empty_minion_config
-  slmicro62_minion_configuration   = length(module.slmicro62_minion) > 0 ? module.slmicro62_minion[0].configuration : local.empty_minion_config
-  slmicro62_sshminion_configuration = length(module.slmicro62_sshminion) > 0 ? module.slmicro62_sshminion[0].configuration : local.empty_minion_config
+  slemicro53_minion_configuration  = try(module.slemicro53_minion[0].early_configuration, local.empty_minion_config)
+  slemicro54_minion_configuration  = try(module.slemicro54_minion[0].early_configuration, local.empty_minion_config)
+  slemicro55_minion_configuration  = try(module.slemicro55_minion[0].early_configuration, local.empty_minion_config)
+  slmicro60_minion_configuration   = try(module.slmicro60_minion[0].early_configuration, local.empty_minion_config)
+  slmicro61_minion_configuration   = try(module.slmicro61_minion[0].early_configuration, local.empty_minion_config)
+  slmicro62_minion_configuration   = try(module.slmicro62_minion[0].early_configuration, local.empty_minion_config)
+  slmicro62_sshminion_configuration = try(module.slmicro62_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp6_buildhost_configuration = length(module.sles15sp6_buildhost) > 0 ? module.sles15sp6_buildhost[0].configuration : local.empty_minion_config
-  sles15sp7_buildhost_configuration = length(module.sles15sp7_buildhost) > 0 ? module.sles15sp7_buildhost[0].configuration : local.empty_minion_config
+  sles15sp6_buildhost_configuration = try(module.sles15sp6_buildhost[0].early_configuration, local.empty_minion_config)
+  sles15sp7_buildhost_configuration = try(module.sles15sp7_buildhost[0].early_configuration, local.empty_minion_config)
 
-  sles15sp6_terminal_configuration = length(module.sles15sp6_terminal) > 0 ? module.sles15sp6_terminal[0].configuration : local.empty_terminal_config
-  sles15sp7_terminal_configuration = length(module.sles15sp7_terminal) > 0 ? module.sles15sp7_terminal[0].configuration : local.empty_terminal_config
+  sles15sp6_terminal_configuration = try(module.sles15sp6_terminal[0].early_configuration, local.empty_terminal_config)
+  sles15sp7_terminal_configuration = try(module.sles15sp7_terminal[0].early_configuration, local.empty_terminal_config)
 
-  monitoringserver_configuration = length(module.monitoring_server) > 0 ? module.monitoring_server[0].configuration : local.empty_minion_config
+  monitoringserver_configuration = try(module.monitoring_server[0].early_configuration, local.empty_minion_config)
 }
 
 output "configuration" {

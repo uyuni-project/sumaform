@@ -21,3 +21,8 @@ module "proxy_containerized" {
 output "configuration" {
   value = module.proxy_containerized.configuration
 }
+
+// Same as "configuration", but without waiting for the provisioning of the host: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.proxy_containerized.early_configuration
+}
