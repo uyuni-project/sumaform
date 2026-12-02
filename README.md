@@ -158,6 +158,7 @@ module "base" {
     "debian13o",
     "libertylinux9o",
     "libertylinux10o",
+    "microoso",
     "openeuler2403o",
     "opensuse160o",
     "opensuse161armo",

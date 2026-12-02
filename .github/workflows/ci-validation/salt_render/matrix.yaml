@@ -42,6 +42,7 @@ os_profiles:
   # ARM minions use different repository paths
   leap160-aarch64: {os: SUSE, os_family: Suse, osfullname: Leap, osrelease: "16.0", oscodename: openSUSE Leap 16.0, cpuarch: aarch64, selinux: true}
   tumbleweed: {os: SUSE, os_family: Suse, osfullname: openSUSE Tumbleweed, osrelease: "20261130", oscodename: openSUSE Tumbleweed, selinux: true}
+  microos: {os: SUSE, os_family: Suse, osfullname: openSUSE MicroOS, osrelease: "20261130", oscodename: openSUSE MicroOS, transactional: true, selinux: true}
   slemicro55: {os: SUSE, os_family: Suse, osfullname: SLE Micro, osrelease: "5.5", oscodename: SUSE Linux Enterprise Micro 5.5, transactional: true}
   slmicro60: {os: SUSE, os_family: Suse, osfullname: SL-Micro, osrelease: "6.0", oscodename: SUSE Linux Micro 6.0, transactional: true, selinux: true}
   slmicro61: {os: SUSE, os_family: Suse, osfullname: SL-Micro, osrelease: "6.1", oscodename: SUSE Linux Micro 6.1, transactional: true, selinux: true}

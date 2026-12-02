@@ -1,6 +1,6 @@
 {% if grains.get('testsuite') | default(false, true) %}
 
-{% if not grains['osfullname'] in ['SLE Micro', 'SL-Micro'] %}
+{% if not grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE MicroOS'] %}
 
 # Dependencies already satisfied by the images
 # https://build.opensuse.org/project/show/systemsmanagement:sumaform:images:microos
