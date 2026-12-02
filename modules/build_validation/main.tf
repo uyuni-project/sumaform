@@ -925,9 +925,9 @@ module "salt_migration_minion" {
     mac    = var.environment_configuration.salt_migration_minion.mac
     memory = try(var.environment_configuration.salt_migration_minion.memory, var.minion_memory)
   }, try({ vcpu = var.environment_configuration.salt_migration_minion.vcpu }, {}))
-  // The VM is created in parallel with the server, only its provisioning waits for it
+  // Only the name of the server is needed, to write it in the configuration of the minion: it retries to connect
+  // until the server is there, the test waits for its key. No need to wait for the server to be provisioned
   server_configuration    = local.early_server_configuration
-  wait_for                = local.server_configuration
   auto_connect_to_master  = true
   use_os_released_updates = false
   ssh_key_path            = var.controller_public_ssh_key_path

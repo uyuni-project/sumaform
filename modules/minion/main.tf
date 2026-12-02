@@ -5,8 +5,6 @@ locals {
 module "minion" {
   source = "../host"
 
-  wait_for                      = var.wait_for
-
   base_configuration            = var.base_configuration
   name                          = var.name
   quantity                      = var.quantity
