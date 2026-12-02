@@ -9,4 +9,6 @@ include:
 synchronize_http_repositories :
    cmd.run:
      - name: bash /usr/local/bin/minima.sh
+     - require:
+       - file: minima_script
 {% endif %}

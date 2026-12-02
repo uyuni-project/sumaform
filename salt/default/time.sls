@@ -43,11 +43,16 @@ ntp_conf_file:
   file.managed:
     - name: /etc/ntp.conf
     - source: salt://default/ntp.conf
+    - require:
+      - pkg: ntp_pkg
 
 ntpd_enable_service:
   service.running:
     - name: ntpd
     - enable: true
+    - require:
+      - pkg: ntp_pkg
+      - file: ntp_conf_file
 
 {% else %}
 
@@ -66,11 +71,20 @@ chrony_conf_file:
   file.managed:
     - name: /etc/chrony.conf
     - source: salt://default/chrony.conf
+{% if not grains.get('transactional', False) %}
+    - require:
+      - pkg: chrony_pkg
+{% endif %}
 
 chrony_enable_service:
   service.running:
     - name: chronyd
     - enable: true
+    - require:
+{% if not grains.get('transactional', False) %}
+      - pkg: chrony_pkg
+{% endif %}
+      - file: chrony_conf_file
 
 {% endif %}
 {% endif %}

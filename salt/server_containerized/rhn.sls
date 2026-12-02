@@ -3,6 +3,8 @@ write_rhn_conf:
     - name: /etc/rhn/rhn.conf
     - mgrctl: True
     - regex_escape_keys: True
+    - require:
+      - cmd: mgradm_install
     - key_value:
         {% if grains.get('skip_changelog_import') %}
         package_import_skip_changelog: 1
@@ -56,6 +58,8 @@ rhn_conf_services_restart:
 {% if 'nightly' in grains.get('product_version', '') %}
 change_web_version:
   cmd.run:
+    - require:
+      - cmd: mgradm_install
     - name: |
         PRODUCT_VERSION=$(mgrctl exec "cat /etc/susemanager-release | awk -F'[()]' '{print \$2}'")
         BUILD_DATE=$(date +%Y%m%d)
@@ -66,3 +70,5 @@ change_web_version:
 rhn_conf_present:
   cmd.run:
     - name: mgrctl exec 'touch /etc/rhn/rhn.conf'
+    - require:
+      - cmd: mgradm_install
