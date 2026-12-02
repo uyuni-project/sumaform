@@ -126,3 +126,9 @@ variable "sles_registration_code" {
   description = "SUMA SCC registration code to enable the SLES server"
   default     = null
 }
+
+variable "wait_for" {
+  description = "Any value: the provisioning of the minion is only done after it is known, but its VM is created without waiting for it. Typically the configuration of the server, which has to be provisioned first"
+  type        = any
+  default     = null
+}

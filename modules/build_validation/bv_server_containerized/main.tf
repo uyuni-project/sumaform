@@ -52,3 +52,8 @@ module "server_containerized" {
 output "configuration" {
   value = module.server_containerized.configuration
 }
+
+// Same as "configuration", but without waiting for the provisioning of the host: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.server_containerized.early_configuration
+}
