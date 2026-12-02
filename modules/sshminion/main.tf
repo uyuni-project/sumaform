@@ -36,3 +36,8 @@ output "configuration" {
   value = module.sshminion.configuration
 }
 
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.sshminion.early_configuration
+}
+

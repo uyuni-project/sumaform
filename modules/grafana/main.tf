@@ -21,3 +21,8 @@ output "configuration" {
   value = module.grafana.configuration
 }
 
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.grafana.early_configuration
+}
+

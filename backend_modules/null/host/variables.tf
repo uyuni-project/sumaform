@@ -95,6 +95,12 @@ variable "image" {
   type        = string
 }
 
+variable "wait_for" {
+  description = "Any value: the provisioning of the hosts is only done after it is known, but their VMs are created without waiting for it. Typically the configuration of another host that has to be provisioned first"
+  type        = any
+  default     = null
+}
+
 variable "provision" {
   description = "Indicates whether servers should be provisioned or not"
   type        = bool

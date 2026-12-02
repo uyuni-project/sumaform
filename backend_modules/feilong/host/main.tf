@@ -39,6 +39,8 @@ resource "feilong_guest" "s390_guest" {
 }
 
 resource "terraform_data" "provisioning" {
+  // only ordering: the provisioning waits for it, see the "wait_for" variable
+  input = var.wait_for
   depends_on = [ feilong_guest.s390_guest ]
 
   triggers_replace = {
@@ -111,12 +113,22 @@ resource "terraform_data" "provisioning" {
   }
 }
 
-output "configuration" {
-  depends_on  = [ feilong_guest.s390_guest, terraform_data.provisioning ]
-  value = {
+locals {
+  configuration = {
     ids       = [ feilong_guest.s390_guest.userid               ]
     hostnames = [ feilong_cloudinit_params.s390_params.hostname ]
     macaddrs  = [ feilong_guest.s390_guest.mac_address          ]
     ipaddrs  =  [ feilong_guest.s390_guest.ip_address           ]
   }
+}
+
+output "configuration" {
+  depends_on = [ feilong_guest.s390_guest, terraform_data.provisioning ]
+  value = local.configuration
+}
+
+// The same value as "configuration" (this backend cannot provide it earlier, see the libvirt backend).
+output "early_configuration" {
+  depends_on = [ feilong_guest.s390_guest, terraform_data.provisioning ]
+  value = local.configuration
 }

@@ -231,3 +231,9 @@ variable "provision" {
   type        = bool
   default     = true
 }
+
+variable "wait_for" {
+  description = "Any value: the provisioning of the proxy is only done after it is known, but its VM is created without waiting for it. Typically the configuration of the server, which has to be provisioned first"
+  type        = any
+  default     = null
+}

@@ -16,6 +16,8 @@ locals {
 }
 
 resource "terraform_data" "provisioning" {
+  // only ordering: the provisioning waits for it, see the "wait_for" variable
+  input = var.wait_for
 
   triggers_replace = {
     provider_settings  = yamlencode(local.provider_settings)
@@ -117,11 +119,21 @@ resource "terraform_data" "provisioning" {
   }
 }
 
-output "configuration" {
-  depends_on = [terraform_data.provisioning]
-  value = {
+locals {
+  configuration = {
     ids       = length(terraform_data.provisioning) > 0 ? terraform_data.provisioning.*.id : []
     hostnames = ["${local.resource_name_prefix}.${var.base_configuration["domain"]}"]
     macaddrs  = null
   }
+}
+
+output "configuration" {
+  depends_on = [terraform_data.provisioning]
+  value = local.configuration
+}
+
+// The same value as "configuration" (this backend cannot provide it earlier, see the libvirt backend).
+output "early_configuration" {
+  depends_on = [terraform_data.provisioning]
+  value = local.configuration
 }

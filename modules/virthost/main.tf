@@ -33,3 +33,8 @@ module "virthost" {
 output "configuration" {
   value = module.virthost.configuration
 }
+
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.virthost.early_configuration
+}
