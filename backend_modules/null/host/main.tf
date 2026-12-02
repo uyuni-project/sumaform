@@ -23,12 +23,21 @@ resource "terraform_data" "domain" {
   }
 }
 
-output "configuration" {
-  value = {
+locals {
+  configuration = {
     ids          = ["1"]
     hostnames    = ["domain"]
     macaddrs     = []
     public_names = []
     ipaddrs      = []
   }
+}
+
+output "configuration" {
+  value = local.configuration
+}
+
+// The same value as "configuration" (this backend cannot provide it earlier, see the libvirt backend).
+output "early_configuration" {
+  value = local.configuration
 }

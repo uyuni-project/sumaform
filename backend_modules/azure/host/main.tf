@@ -172,6 +172,8 @@ resource "azurerm_virtual_machine_data_disk_attachment" "second-additionaldisks-
 
 /** START: provisioning */
 resource "terraform_data" "host_salt_configuration" {
+  // only ordering: the provisioning waits for it, see the "wait_for" variable
+  input = var.wait_for
   depends_on = [azurerm_linux_virtual_machine.instance, azurerm_virtual_machine_data_disk_attachment.addtionaldisks-attach, azurerm_virtual_machine_data_disk_attachment.second-additionaldisks-attach]
   count      = var.provision ? var.quantity : 0
 
@@ -264,12 +266,22 @@ resource "terraform_data" "host_salt_configuration" {
 
 /** END: provisioning */
 
-output "configuration" {
-  depends_on = [azurerm_linux_virtual_machine.instance, terraform_data.host_salt_configuration]
-  value = {
+locals {
+  configuration = {
     ids          = length(azurerm_linux_virtual_machine.instance) > 0 ? azurerm_linux_virtual_machine.instance[*].id : []
     hostnames    = length(azurerm_linux_virtual_machine.instance) > 0 ? azurerm_network_interface.suma-main-nic[*].private_ip_address : []
     public_names = length(azurerm_linux_virtual_machine.instance) > 0 ? azurerm_public_ip.suma-pubIP[*].ip_address : []
     macaddrs     = length(azurerm_linux_virtual_machine.instance) > 0 ? azurerm_network_interface.suma-main-nic[*].mac_address : []
   }
+}
+
+output "configuration" {
+  depends_on = [azurerm_linux_virtual_machine.instance, terraform_data.host_salt_configuration]
+  value = local.configuration
+}
+
+// The same value as "configuration" (this backend cannot provide it earlier, see the libvirt backend).
+output "early_configuration" {
+  depends_on = [azurerm_linux_virtual_machine.instance, terraform_data.host_salt_configuration]
+  value = local.configuration
 }

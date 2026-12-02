@@ -117,3 +117,16 @@ output "configuration" {
     first_user_present = true
   }
 }
+
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = {
+    id                 = length(module.server_containerized.early_configuration["ids"]) > 0 ? module.server_containerized.early_configuration["ids"][0] : null
+    hostname           = length(module.server_containerized.early_configuration["hostnames"]) > 0 ? module.server_containerized.early_configuration["hostnames"][0] : null
+    username           = var.server_username
+    password           = var.server_password
+    runtime            = var.runtime
+    product_version    = local.product_version
+    first_user_present = true
+  }
+}

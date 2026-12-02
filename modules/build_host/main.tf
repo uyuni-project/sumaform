@@ -37,3 +37,8 @@ module "build_host" {
 output "configuration" {
   value = module.build_host.configuration
 }
+
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = module.build_host.early_configuration
+}

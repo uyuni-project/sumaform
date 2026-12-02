@@ -20,6 +20,7 @@ module "host" {
   connect_to_additional_network = var.connect_to_additional_network
   image                         = var.image
   provision                     = var.provision
+  wait_for                      = var.wait_for
   provider_settings             = var.provider_settings
   main_disk_size                = var.main_disk_size
   additional_disk_size          = var.additional_disk_size
@@ -33,4 +34,9 @@ module "host" {
 
 output "configuration" {
   value = merge( { private_macs = [] }, module.host.configuration)
+}
+
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = merge( { private_macs = [] }, module.host.early_configuration)
 }

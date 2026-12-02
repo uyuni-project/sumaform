@@ -146,6 +146,11 @@ locals {
   minimal_configuration     = { hostname = local.server_full_name }
   server_configuration      = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? var.kubernetes_external_server_configuration : module.server_kubernetes[0].configuration) : module.server_containerized[0].configuration
   proxy_configuration       = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? var.kubernetes_external_proxy_configuration : module.proxy_kubernetes[0].configuration) : module.proxy_containerized[0].configuration
+
+  // The controller only needs the names and MAC addresses of the other hosts, not for them to be provisioned:
+  // use the configurations available once the VMs exist, so that it is created and provisioned in parallel with them
+  early_server_configuration = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? var.kubernetes_external_server_configuration : module.server_kubernetes[0].early_configuration) : module.server_containerized[0].early_configuration
+  early_proxy_configuration  = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? var.kubernetes_external_proxy_configuration : module.proxy_kubernetes[0].early_configuration) : module.proxy_containerized[0].early_configuration
 }
 
 module "server_containerized" {
@@ -275,8 +280,10 @@ module "server_kubernetes" {
 }
 
 module "proxy_containerized" {
-  depends_on = [module.server_containerized]
   source = "../proxy_containerized"
+
+  // The VM is created in parallel with the server, only its provisioning waits for the server one
+  wait_for = local.server_configuration
 
   count = var.kubernetes ? 0 : 1
   quantity = contains(local.hosts, "proxy_containerized") ? 1 : 0
@@ -314,8 +321,10 @@ module "proxy_containerized" {
 }
 
 module "proxy_kubernetes" {
-  depends_on = [module.server_kubernetes]
   source = "../proxy_kubernetes"
+
+  // The VM is created in parallel with the server, only its provisioning waits for the server one
+  wait_for = local.server_configuration
 
   count = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? 0 : 1) : 0
   quantity = contains(local.hosts, "proxy_kubernetes") ? 1 : 0
@@ -578,16 +587,16 @@ module "controller" {
   name   = lookup(local.names, "controller", "controller")
 
   base_configuration             = module.base.configuration
-  server_configuration           = local.server_configuration
-  proxy_configuration            = local.proxy_configuration
-  minion_configuration           = contains(local.hosts, "suse_minion") ? module.suse_minion.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  sshminion_configuration        = contains(local.hosts, "suse_sshminion") ? module.suse_sshminion.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  rhlike_configuration           = contains(local.hosts, "rhlike_minion") ? module.rhlike_minion.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  deblike_configuration          = contains(local.hosts, "deblike_minion") ? module.deblike_minion.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  buildhost_configuration        = contains(local.hosts, "build_host") ? module.build_host.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  pxeboot_configuration          = contains(local.hosts, "pxeboot_minion") ? module.pxeboot_minion.configuration : { private_mac = null, private_ip = null, private_name = null, image = null }
-  kvmhost_configuration          = contains(local.hosts, "kvm_host") ? module.kvm_host.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
-  monitoringserver_configuration = contains(local.hosts, "monitoring_server") ? module.monitoring_server.configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  server_configuration           = local.early_server_configuration
+  proxy_configuration            = local.early_proxy_configuration
+  minion_configuration           = contains(local.hosts, "suse_minion") ? module.suse_minion.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  sshminion_configuration        = contains(local.hosts, "suse_sshminion") ? module.suse_sshminion.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  rhlike_configuration           = contains(local.hosts, "rhlike_minion") ? module.rhlike_minion.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  deblike_configuration          = contains(local.hosts, "deblike_minion") ? module.deblike_minion.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  buildhost_configuration        = contains(local.hosts, "build_host") ? module.build_host.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  pxeboot_configuration          = contains(local.hosts, "pxeboot_minion") ? module.pxeboot_minion.early_configuration : { private_mac = null, private_ip = null, private_name = null, image = null }
+  kvmhost_configuration          = contains(local.hosts, "kvm_host") ? module.kvm_host.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
+  monitoringserver_configuration = contains(local.hosts, "monitoring_server") ? module.monitoring_server.early_configuration : { hostnames = [], ids = [], ipaddrs = [], macaddrs = [], private_macs = [] }
 
   branch                       = var.branch
   git_username                 = var.git_username

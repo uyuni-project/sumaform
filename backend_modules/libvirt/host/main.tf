@@ -279,6 +279,8 @@ resource "libvirt_domain" "domain" {
 }
 
 resource "terraform_data" "provisioning" {
+  // only ordering: the provisioning waits for it, see the "wait_for" variable
+  input = var.wait_for
   depends_on = [libvirt_domain.domain]
 
   triggers_replace = {
@@ -436,13 +438,24 @@ resource "terraform_data" "provisioning" {
   }
 }
 
-output "configuration" {
-  depends_on = [libvirt_domain.domain, terraform_data.provisioning]
-  value = {
+locals {
+  configuration = {
     ids       = libvirt_domain.domain[*].id
     hostnames = [for value_used in libvirt_domain.domain : local.overwrite_fqdn != "" ? local.overwrite_fqdn : "${value_used.name}.${var.base_configuration["domain"]}"]
     macaddrs  = [for value_used in libvirt_domain.domain : value_used.network_interface[0].mac if length(value_used.network_interface) > 0]
     private_macs = [for value_used in libvirt_domain.domain : value_used.network_interface[1].mac if length(value_used.network_interface) > 1]
     ipaddrs  = [for value_used in libvirt_domain.domain : value_used.network_interface[0].addresses if length(value_used.network_interface) > 0]
   }
+}
+
+output "configuration" {
+  depends_on = [libvirt_domain.domain, terraform_data.provisioning]
+  value = local.configuration
+}
+
+// The same value as "configuration", but available as soon as the VMs exist, without waiting for their provisioning.
+// Use it for consumers that only need the identity of the hosts (names, MAC addresses), not a configured host.
+output "early_configuration" {
+  depends_on = [libvirt_domain.domain]
+  value = local.configuration
 }

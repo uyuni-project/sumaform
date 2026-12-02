@@ -218,6 +218,8 @@ resource "terraform_data" "wait_for_reboot" {
 
 /** START: provisioning */
 resource "terraform_data" "host_salt_configuration" {
+  // only ordering: the provisioning waits for it, see the "wait_for" variable
+  input = var.wait_for
   depends_on = [aws_instance.instance, aws_volume_attachment.data_disk_attachment, terraform_data.wait_for_reboot]
   count      = var.provision ? var.quantity : 0
 
@@ -313,12 +315,22 @@ resource "terraform_data" "host_salt_configuration" {
 
 /** END: provisioning */
 
-output "configuration" {
-  depends_on = [aws_instance.instance, terraform_data.host_salt_configuration]
-  value = {
+locals {
+  configuration = {
     ids          = length(aws_instance.instance) > 0 ? aws_instance.instance[*].id : []
     hostnames    = [for index, value_used in aws_instance.instance : (local.overwrite_fqdn != null ? "${local.hnames[index]}.${local.domain}" : value_used.private_dns)]
     public_names = length(aws_instance.instance) > 0 ? aws_instance.instance.*.public_dns : []
     macaddrs     = length(aws_instance.instance) > 0 ? aws_instance.instance.*.private_ip : []
   }
+}
+
+output "configuration" {
+  depends_on = [aws_instance.instance, terraform_data.host_salt_configuration]
+  value = local.configuration
+}
+
+// The same value as "configuration" (this backend cannot provide it earlier, see the libvirt backend).
+output "early_configuration" {
+  depends_on = [aws_instance.instance, terraform_data.host_salt_configuration]
+  value = local.configuration
 }

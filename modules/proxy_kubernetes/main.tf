@@ -19,6 +19,8 @@ locals {
 module "proxy_kubernetes" {
   source = "../host"
 
+  wait_for                      = var.wait_for
+
   roles                         = ["proxy_kubernetes"]
   connect_to_base_network       = true
   connect_to_additional_network = true
@@ -81,6 +83,22 @@ output "configuration" {
     id                   = length(module.proxy_kubernetes.configuration["ids"]) > 0 ? module.proxy_kubernetes.configuration["ids"][0] : null
     hostname             = length(module.proxy_kubernetes.configuration["hostnames"]) > 0 ? module.proxy_kubernetes.configuration["hostnames"][0] : null
     private_mac          = length(module.proxy_kubernetes.configuration["private_macs"]) > 0 ? module.proxy_kubernetes.configuration["private_macs"][0]: null
+    private_ip           = 254
+    private_name         = "proxy"
+    username             = var.server_configuration["username"]
+    password             = var.server_configuration["password"]
+    runtime              = var.runtime
+    container_registry   = var.container_registry
+    auto_configure       = var.auto_configure
+  }
+}
+
+// Same as "configuration", but without waiting for the provisioning of the hosts: see backend_modules/libvirt/host/main.tf
+output "early_configuration" {
+  value = {
+    id                   = length(module.proxy_kubernetes.early_configuration["ids"]) > 0 ? module.proxy_kubernetes.early_configuration["ids"][0] : null
+    hostname             = length(module.proxy_kubernetes.early_configuration["hostnames"]) > 0 ? module.proxy_kubernetes.early_configuration["hostnames"][0] : null
+    private_mac          = length(module.proxy_kubernetes.early_configuration["private_macs"]) > 0 ? module.proxy_kubernetes.early_configuration["private_macs"][0]: null
     private_ip           = 254
     private_name         = "proxy"
     username             = var.server_configuration["username"]
