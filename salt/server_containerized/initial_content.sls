@@ -19,6 +19,8 @@ first_user_set_password:
 mgr_sync_automatic_authentication:
   cmd.run:
      - name: mgrctl exec 'echo -e "mgrsync.user = {{ server_username }}\\nmgrsync.password = {{ server_password }}\\n" > /root/.mgr-sync'
+     - require:
+       - cmd: mgradm_install
 
 {% endif %}
 
@@ -87,6 +89,8 @@ create_empty_bootstrap_script_md5:
 private_ssl_key:
   cmd.run:
     - name: mgrctl exec "cp /root/ssl-build/RHN-ORG-PRIVATE-SSL-KEY /srv/www/htdocs/pub/RHN-ORG-PRIVATE-SSL-KEY; chmod 644 /srv/www/htdocs/pub/RHN-ORG-PRIVATE-SSL-KEY"
+    - require:
+      - cmd: mgradm_install
 
 private_ssl_key_checksum:
   cmd.run:
@@ -97,6 +101,8 @@ private_ssl_key_checksum:
 ca_configuration:
   cmd.run:
     - name: mgrctl exec "cp /root/ssl-build/rhn-ca-openssl.cnf /srv/www/htdocs/pub/rhn-ca-openssl.cnf; chmod 644 /srv/www/htdocs/pub/rhn-ca-openssl.cnf"
+    - require:
+      - cmd: mgradm_install
 
 ca_configuration_checksum:
   cmd.run:

@@ -21,6 +21,7 @@ test_repo_debian_updates:
     - unless: mgrctl exec "ls -d /srv/www/htdocs/pub/TestRepoDebUpdates"
     - require:
       - file: test_repo_debian_updates_script
+      - cmd: mgradm_install
 
 # modify cobbler to be executed from remote-machines..
 cobbler_configuration:
@@ -28,6 +29,7 @@ cobbler_configuration:
     - name: "mgrctl exec 'sed -i \"s/redhat_management_permissive: false/redhat_management_permissive: true/\" /etc/cobbler/settings.yaml'"
     - require:
       - sls: server_containerized.install_{{ grains.get('container_runtime') | default('podman', true) }}
+      - cmd: mgradm_install
 
 cobbler_restart:
   cmd.run:
@@ -57,6 +59,8 @@ wait_for_server_api:
     - status: 200
     - wait_for: 600
     - request_interval: 5
+    - require:
+      - cmd: mgradm_install
 {%- endif %}
 
 {%- if grains.get('product_version') | default('', true) in ['uyuni-master', 'uyuni-released'] %}
@@ -70,8 +74,9 @@ uyuni_repo_key_import:
     - name: "{{ gpg_import_cmd }} /tmp/uyuni.key"
     - onchanges:
       - file: uyuni_key_copy_host
-{%- if use_gpg_api %}
     - require:
+      - cmd: mgradm_install
+{%- if use_gpg_api %}
       - http: wait_for_server_api
 {%- endif %}
 {% else %}
@@ -86,8 +91,9 @@ galaxy_repo_key_import:
     - name: "{{ gpg_import_cmd }} /tmp/galaxy.key"
     - onchanges:
       - file: galaxy_key_copy_host
-{%- if use_gpg_api %}
     - require:
+      - cmd: mgradm_install
+{%- if use_gpg_api %}
       - http: wait_for_server_api
 {%- endif %}
 
@@ -105,8 +111,9 @@ suse_staging_key_import:
     - name: "{{ gpg_import_cmd }} /tmp/suse_staging.key"
     - onchanges:
       - file: suse_staging_key_copy_host
-{%- if use_gpg_api %}
     - require:
+      - cmd: mgradm_install
+{%- if use_gpg_api %}
       - http: wait_for_server_api
 {%- endif %}
 
@@ -125,6 +132,7 @@ create_pillar_top_sls_to_assign_salt_bundle_config:
     - name: mgrctl exec "echo -e \"base:\n  '*':\n    - salt_bundle_config\" >/srv/pillar/top.sls"
     - require:
       - sls: server_containerized.install_{{ grains.get('container_runtime') | default('podman', true) }}
+      - cmd: mgradm_install
 
 custom_pillar_to_force_salt_bundle:
   cmd.run:
@@ -144,6 +152,7 @@ write_to_rhn_conf:
         java.kiwi_os_image_building_enabled: true
     - require:
       - sls: server_containerized.install_{{ grains.get('container_runtime') | default('podman', true) }}
+      - cmd: mgradm_install
 
 tomcat_restart:
   cmd.run:
@@ -161,6 +170,7 @@ dump_salt_event_log:
     - name: mgrctl cp /root/salt-events.service server:/usr/lib/systemd/system/salt-events.service
     - require:
       - file: salt_event_service_file
+      - cmd: mgradm_install
 
 dump_salt_event_log_start:
   cmd.run:
