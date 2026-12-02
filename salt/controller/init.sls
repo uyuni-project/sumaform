@@ -38,6 +38,7 @@ cucumber_requisites:
       - ruby4.0
       - ruby4.0-devel
       - ruby4.0-devel-extra
+      - libopenssl-3-devel
       - ca-certificates-mozilla
       - apache2-worker
       - cantarell-fonts
@@ -102,10 +103,10 @@ install_npm:
   pkg.installed:
     - name: npm-default
 
-# Node Playwright CLI + driver. Must match playwright-ruby-client (1.60.0).
+# Node Playwright CLI + driver. Must match playwright-ruby-client (1.65.1).
 install_playwright_cli:
   cmd.run:
-    - name: npm install -g playwright@1.60.0
+    - name: npm install -g playwright@1.65.1
     - unless: test -x /usr/local/bin/playwright
     - require:
       - pkg: install_npm
