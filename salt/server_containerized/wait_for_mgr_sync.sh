@@ -15,7 +15,8 @@ WHERE bunch.name = 'mgr-sync-refresh-bunch' AND run.end_time IS NOT NULL
 echo "Waiting for mgr-sync refresh to finish..."
 
 sleep 3
-for i in $(seq 100); do
+# poll every 2 seconds, for up to 1000 seconds as before
+for i in $(seq 500); do
     OUT=$(mgradm support sql /tmp/sync-refresh-query.sql)
     if echo $OUT | grep "=== " >/dev/null && ! echo $OUT | grep "=== 0 ===" >/dev/null; then
         if test -f /root/.mgr-sync ; then
@@ -27,8 +28,8 @@ for i in $(seq 100); do
             break
         fi
     fi
-    echo "...not finished yet..."
-    sleep 10
+    [ $((i % 5)) -eq 0 ] && echo "...not finished yet..."
+    sleep 2
 done
 rm -f /tmp/sync-refresh-query.sql
 echo "Done."

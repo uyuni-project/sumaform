@@ -33,8 +33,8 @@ cobbler_restart:
   cmd.run:
     - name: mgrctl exec systemctl restart cobblerd
     - retry:
-        attempts: 10
-        interval: 10
+        attempts: 50
+        interval: 2
     - require:
       - cmd: cobbler_configuration
 
@@ -56,7 +56,7 @@ wait_for_server_api:
     - verify_ssl: False
     - status: 200
     - wait_for: 600
-    - request_interval: 5
+    - request_interval: 2
 {%- endif %}
 
 {%- if grains.get('product_version') | default('', true) in ['uyuni-master', 'uyuni-released'] %}
