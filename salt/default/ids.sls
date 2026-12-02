@@ -1,10 +1,10 @@
-{% if grains['os_family'] == 'RedHat' %}
-{% if grains['osfinger'] == 'Red Hat Enterprise Linux-9' or grains['osfinger'] == 'Amazon Linux-2023' %}
+{% set needs_dbus_tools = grains['os_family'] == 'RedHat' and grains['osfinger'] in ['Red Hat Enterprise Linux-9', 'Amazon Linux-2023'] %}
+
+{% if needs_dbus_tools %}
 install_dbus_uuidgen:
   pkg.installed:
     - pkgs:
       - dbus-tools
-{% endif %}
 {% endif %}
 
 systemd_machine_id:
@@ -29,12 +29,20 @@ systemd_machine_id:
         '
     - creates: /etc/machine-id-already-setup
     - onlyif: test -f /usr/bin/systemd-machine-id-setup -o -f /bin/systemd-machine-id-setup
+{% if needs_dbus_tools %}
+    - require:
+      - pkg: install_dbus_uuidgen
+{% endif %}
 
 dbus_machine_id:
   cmd.run:
     - name: rm -f /var/lib/dbus/machine-id && dbus-uuidgen --ensure
     - creates: /var/lib/dbus/machine-id
     - unless: test -f /usr/bin/systemd-machine-id-setup -o -f /bin/systemd-machine-id-setup
+{% if needs_dbus_tools %}
+    - require:
+      - pkg: install_dbus_uuidgen
+{% endif %}
 
 minion_id_cleared:
   file.absent:
