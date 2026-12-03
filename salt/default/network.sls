@@ -19,9 +19,9 @@ ipv6_accept_ra_{{ iface }}:
 {% endif %}
 {% endfor %}
 
-{% if grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE Leap Micro'] and grains['osrelease'] != '5.2' %}
+{% if grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE Leap Micro', 'openSUSE MicroOS'] and grains['osrelease'] != '5.2' %}
 {% set ifname = 'eth0' %}
-{% if grains['osrelease'] == '6.2' %}
+{% if grains['osrelease'] == '6.2' or grains['osfullname'] == 'openSUSE MicroOS' %}
 {% set ifname = 'ens3' %}
 {% endif %}
 {% set conname = salt.cmd.run_stdout('nmcli -g GENERAL.CONNECTION device show ' + ifname) %}
@@ -77,7 +77,7 @@ ipv6_disable_all:
 
 {% endif %}
 
-{% if grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE Leap Micro'] and grains['osrelease'] != '5.2' %}
+{% if grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE Leap Micro', 'openSUSE MicroOS'] and grains['osrelease'] != '5.2' %}
 {% set conname2 = salt.cmd.run_stdout('nmcli -g GENERAL.CONNECTION device show eth1', ignore_retcode=true) %}
 {% if conname2 != '' %}
 enable_dhcp_on_eth1:

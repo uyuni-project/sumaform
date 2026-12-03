@@ -100,6 +100,15 @@ tools_update_repo:
 {% endif %}
 
 {% endif %} {# grains['osfullname'] == 'SLE Micro' #}
+{% if grains['osfullname'] == 'openSUSE MicroOS' %}
+
+{# Same repository as the one added by combustion. No gpgkey: the rpm database is read-only on transactional systems #}
+tools_pool_repo:
+  pkgrepo.managed:
+    - baseurl: http://{{ grains.get("mirror") | default("downloadcontent.opensuse.org", true) }}/repositories/systemsmanagement:/Uyuni:/{{ uyuni_version }}:/Tumbleweed-Uyuni-Client-Tools/openSUSE_Tumbleweed/
+    - refresh: True
+
+{% endif %} {# grains['osfullname'] == 'openSUSE MicroOS' #}
 {% endif %} {# grains['os'] == 'SUSE' #}
 
 {% if grains['os_family'] == 'RedHat' %}

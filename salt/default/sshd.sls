@@ -3,7 +3,7 @@
 # Recent distributions use drop-in configuration files
 # in /etc/ssh/sshd_config.d/ instead of modifying the main file
 {% set sshd_config = "/etc/ssh/sshd_config" %}
-{% if grains['osfullname'] == 'openSUSE Tumbleweed' %}
+{% if grains['osfullname'] in ['openSUSE Tumbleweed', 'openSUSE MicroOS'] %}
   {% set sshd_config = "/etc/ssh/sshd_config.d/root.conf" %}
 {% elif grains['osfullname'] == 'SLES' or grains['osfullname'] == 'Leap' %}
   {% if grains['osrelease'] | int >= 16 %}

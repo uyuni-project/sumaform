@@ -6,8 +6,8 @@ include:
   - minion.testsuite
   - minion.reflector
 
-{% if not grains['osfullname'] in ['SLE Micro', 'SL-Micro'] %}
-# Dependencies already satisfied by the images
+{% if not grains['osfullname'] in ['SLE Micro', 'SL-Micro', 'openSUSE MicroOS'] %}
+# Dependencies already satisfied by the images (openSUSE MicroOS: by combustion)
 # https://build.opensuse.org/project/show/systemsmanagement:sumaform:images:microos
 minion_package:
   pkg.installed:
