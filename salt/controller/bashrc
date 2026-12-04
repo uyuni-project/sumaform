@@ -298,8 +298,14 @@ export PROMETHEUS_PUSH_GATEWAY_URL="{{ grains.get('prometheus_push_gateway_url')
 {% endif %}
 
 #### Generate certificates for Google Chrome
-if [ ! -f /etc/pki/trust/anchors/$SERVER.cert ]; then
-  wget http://$SERVER/pub/RHN-ORG-TRUSTED-SSL-CERT -O /etc/pki/trust/anchors/$SERVER.cert
-  update-ca-certificates
-  certutil -d sql:/root/.pki/nssdb -A -t TC -n "susemanager" -i /etc/pki/trust/anchors/$SERVER.cert
+# Missing or empty (-s) anchor: fetch again. Download to a temp file first: `wget -O <anchor>` leaves an empty anchor when the server does not answer yet,
+# and a plain `-f` guard then never retried (5.2 BV controller, 2026-12-03: every API login failed with "certificate verify failed").
+if [ ! -s /etc/pki/trust/anchors/$SERVER.cert ]; then
+  if wget http://$SERVER/pub/RHN-ORG-TRUSTED-SSL-CERT -O /tmp/$SERVER.cert.tmp && [ -s /tmp/$SERVER.cert.tmp ]; then
+    mv /tmp/$SERVER.cert.tmp /etc/pki/trust/anchors/$SERVER.cert
+    update-ca-certificates
+    certutil -d sql:/root/.pki/nssdb -A -t TC -n "susemanager" -i /etc/pki/trust/anchors/$SERVER.cert
+  else
+    rm -f /tmp/$SERVER.cert.tmp  # the next login shell tries again
+  fi
 fi
