@@ -36,7 +36,10 @@ module "proxy_kubernetes" {
   additional_repos              = var.additional_repos
   additional_repos_only         = var.additional_repos_only
   additional_packages           = var.additional_packages
-  provider_settings             = var.provider_settings
+  // The runtime is also given here, for the combustion script of the host (see container_runtime of the libvirt backend),
+  // with the override of additional_grains, which wins in the grains too
+  provider_settings             = merge(var.provider_settings,
+    { container_runtime = lookup(var.additional_grains, "container_runtime", var.runtime) })
   additional_disk_size          = var.repository_disk_size
   second_additional_disk_size   = var.database_disk_size
   volume_provider_settings      = var.volume_provider_settings

@@ -16,7 +16,10 @@ locals {
         permissions = "0700"
     }
   ]
-  container_runtime = lookup(var.grains, "container_runtime", "")
+  // Only the combustion script uses it. Read it from provider_settings, not from var.grains: a reference to the whole
+  // of var.grains is a dependency on everything in it, and in the grains of the controller there are the names of the
+  // other hosts. Even when the host has no combustion disk (count 0) the VM waits for the disks it refers to.
+  container_runtime = lookup(var.provider_settings, "container_runtime", "")
   product_version = var.product_version != null ? var.product_version : var.base_configuration["product_version"]
 
   combustion = contains(local.combustion_images, var.image)
