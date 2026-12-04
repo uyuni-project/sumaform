@@ -24,6 +24,7 @@ jobs:
     outputs:
       salt: ${{ steps.areas.outputs.salt }}
       opentofu: ${{ steps.areas.outputs.opentofu }}
+      tools: ${{ steps.areas.outputs.tools }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
       with:
@@ -47,6 +48,7 @@ jobs:
         changed opentofu modules backend_modules 'main.tf.*.example' \
           .github/workflows/ci-validation/tf-validation .github/workflows/ci-validation/susemanager-ci-validation \
           .github/workflows/ci-validation.yml
+        changed tools tools .github/workflows/ci-validation.yml
 
   # Renders every combination of salt_render/matrix.yaml, failing on any error
   validate_salt:
@@ -90,6 +92,25 @@ jobs:
         tofu_version: 1.10.7
     - name: Validate configuration using example files
       run: .github/workflows/ci-validation/tf-validation tofu
+
+  # The tools in tools/: unit tests
+  test_tools:
+    name: Test the tools
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tools != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7.1.0
+      with:
+        python-version: '3.12'
+    - name: Test deploy_report
+      working-directory: tools/deploy_report
+      run: python3 -m unittest
 
   # Oldest Terraform version supported, see required_version in the examples
   validate_terraform_config:
