@@ -14,6 +14,13 @@ permissions:
   pull-requests: read
   checks: write
 
+# Pushes to master are scanned one at a time: SonarCloud refuses a report older than the one it processed last, and a
+# scan that is still waiting is replaced by a newer one. A pull request scan has a group of its own per commit, so a
+# late event for an older commit cannot replace the scan of the newest one.
+concurrency:
+  group: sonarcloud-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   sonarcloud:
     name: SonarCloud Scan
