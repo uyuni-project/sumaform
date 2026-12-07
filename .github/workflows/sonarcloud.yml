@@ -95,6 +95,22 @@ jobs:
       run: |
         git fetch origin "${PR_BASE}"
         git checkout FETCH_HEAD -- sonar-project.properties
+        # The branch name comes from the fork. In the scanner arguments it would be split again, so it goes
+        # into the properties file instead, with everything but printable ASCII written as a \u escape.
+        python3 - >>sonar-project.properties <<'PY'
+        import os
+        escaped = ""
+        for char in os.environ["PR_BRANCH"]:
+            code = ord(char)
+            if char != "\\" and 0x20 < code < 0x7F:
+                escaped += char
+            elif code > 0xFFFF:
+                code -= 0x10000
+                escaped += "\\u%04x\\u%04x" % (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF))
+            else:
+                escaped += "\\u%04x" % code
+        print("\nsonar.pullrequest.branch=" + escaped)
+        PY
 
     - name: Scan the pull request
       id: scan
@@ -111,7 +127,6 @@ jobs:
           -Dsonar.projectKey=uyuni-project_sumaform
           -Dsonar.scm.revision=${{ github.event.workflow_run.head_sha }}
           -Dsonar.pullrequest.key=${{ env.PR_NUMBER }}
-          -Dsonar.pullrequest.branch=${{ env.PR_BRANCH }}
           -Dsonar.pullrequest.base=${{ env.PR_BASE }}
 
     - name: Report the scan result on the pull request
