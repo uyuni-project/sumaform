@@ -705,6 +705,20 @@ variable "debian13_sshminion_configuration" {
   }
 }
 
+variable "tumbleweed_sshminion_configuration" {
+  description = "use module.<TUMBLEWEED_SSHMINION>.configuration, see main.tf.libvirt-testsuite.example"
+  default = {
+    hostnames = []
+  }
+}
+
+variable "tumbleweed_minion_configuration" {
+  description = "use module.<TUMBLEWEED_MINION>.configuration, see main.tf.libvirt-testsuite.example"
+  default = {
+    hostnames = []
+  }
+}
+
 variable "raspios13_minion_configuration" {
   description = "use module.<RASPIOS13_MINION>.configuration, see main.tf.libvirt-testsuite.example"
   default = {

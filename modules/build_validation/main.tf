@@ -830,6 +830,38 @@ module "debian13_minion" {
   ssh_key_path            = var.controller_public_ssh_key_path
 }
 
+module "tumbleweed_minion" {
+  providers = { libvirt = libvirt.host_new_sle }
+  source             = "../minion"
+  count              = lookup(var.environment_configuration, "tumbleweed_minion", null) != null ? 1 : 0
+  base_configuration = local.base_new_sle
+  name               = var.environment_configuration.tumbleweed_minion.name
+  image              = "tumbleweedo"
+  provider_settings = merge({
+    mac    = var.environment_configuration.tumbleweed_minion.mac
+    memory = try(var.environment_configuration.tumbleweed_minion.memory, var.minion_memory)
+  }, try({ vcpu = var.environment_configuration.tumbleweed_minion.vcpu }, {}))
+
+  auto_connect_to_master  = false
+  use_os_released_updates = false
+  ssh_key_path            = var.controller_public_ssh_key_path
+}
+
+module "tumbleweed_sshminion" {
+  providers = { libvirt = libvirt.host_new_sle }
+  source             = "../sshminion"
+  count              = lookup(var.environment_configuration, "tumbleweed_sshminion", null) != null ? 1 : 0
+  base_configuration = local.base_new_sle
+  name               = var.environment_configuration.tumbleweed_sshminion.name
+  image              = "tumbleweedo"
+  provider_settings = merge({
+    mac    = var.environment_configuration.tumbleweed_sshminion.mac
+    memory = try(var.environment_configuration.tumbleweed_sshminion.memory, var.minion_memory)
+  }, try({ vcpu = var.environment_configuration.tumbleweed_sshminion.vcpu }, {}))
+  use_os_released_updates = false
+  ssh_key_path            = var.controller_public_ssh_key_path
+}
+
 module "opensuse161arm_minion" {
   providers = {
     libvirt = libvirt.host_arm
@@ -1890,6 +1922,9 @@ module "controller" {
 
   debian13_minion_configuration    = try(module.debian13_minion[0].early_configuration, local.empty_minion_config)
   debian13_sshminion_configuration = try(module.debian13_sshminion[0].early_configuration, local.empty_minion_config)
+
+  tumbleweed_minion_configuration    = try(module.tumbleweed_minion[0].early_configuration, local.empty_minion_config)
+  tumbleweed_sshminion_configuration = try(module.tumbleweed_sshminion[0].early_configuration, local.empty_minion_config)
 
   opensuse161arm_minion_configuration    = try(module.opensuse161arm_minion[0].early_configuration, local.empty_minion_config)
   opensuse161arm_sshminion_configuration = try(module.opensuse161arm_sshminion[0].early_configuration, local.empty_minion_config)

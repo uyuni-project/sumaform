@@ -203,6 +203,10 @@ grains.get('ubuntu2604_sshminion') }}" {% else %}# no UBUNTU2604 ssh minion defi
 }}" {% else %}# no DEBIAN13 minion defined {% endif %}
 {% if grains.get('debian13_sshminion') | default(false, true) %}export DEBIAN13_SSHMINION="{{
 grains.get('debian13_sshminion') }}" {% else %}# no DEBIAN13 ssh minion defined {% endif %}
+{% if grains.get('tumbleweed_minion') | default(false, true) %}export TUMBLEWEED_MINION="{{ grains.get('tumbleweed_minion')
+}}" {% else %}# no TUMBLEWEED minion defined {% endif %}
+{% if grains.get('tumbleweed_sshminion') | default(false, true) %}export TUMBLEWEED_SSHMINION="{{
+grains.get('tumbleweed_sshminion') }}" {% else %}# no TUMBLEWEED ssh minion defined {% endif %}
 {% if grains.get('raspios13_minion') | default(false, true) %}export RASPIOS13_MINION="{{ grains.get('raspios13_minion')
 }}" {% else %}# no RASPIOS13 minion defined {% endif %}
 {% if grains.get('raspios13_sshminion') | default(false, true) %}export RASPIOS13_SSHMINION="{{
