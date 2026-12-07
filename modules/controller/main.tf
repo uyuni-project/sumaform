@@ -172,6 +172,8 @@ module "controller" {
     ubuntu2604_sshminion     = length(var.ubuntu2604_sshminion_configuration["hostnames"]) > 0 ? var.ubuntu2604_sshminion_configuration["hostnames"][0] : null
     debian13_minion          = length(var.debian13_minion_configuration["hostnames"]) > 0 ? var.debian13_minion_configuration["hostnames"][0] : null
     debian13_sshminion       = length(var.debian13_sshminion_configuration["hostnames"]) > 0 ? var.debian13_sshminion_configuration["hostnames"][0] : null
+    tumbleweed_sshminion     = length(var.tumbleweed_sshminion_configuration["hostnames"]) > 0 ? var.tumbleweed_sshminion_configuration["hostnames"][0] : null
+    tumbleweed_minion        = length(var.tumbleweed_minion_configuration["hostnames"]) > 0 ? var.tumbleweed_minion_configuration["hostnames"][0] : null
     raspios13_minion         = length(var.raspios13_minion_configuration["hostnames"]) > 0 ? var.raspios13_minion_configuration["hostnames"][0] : null
     raspios13_sshminion      = length(var.raspios13_sshminion_configuration["hostnames"]) > 0 ? var.raspios13_sshminion_configuration["hostnames"][0] : null
     sles15sp4_buildhost      = length(var.sles15sp4_buildhost_configuration["hostnames"]) > 0 ? var.sles15sp4_buildhost_configuration["hostnames"][0] : null
