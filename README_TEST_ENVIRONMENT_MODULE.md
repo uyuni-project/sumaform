@@ -1,12 +1,12 @@
 # Build Validation module
 
-The `build_validation` module deploys a full Build Validation (BV) environment: controller, server, proxy, monitoring, build hosts, and any number of minions across all supported OS families.
+The `test_environment` module deploys a full Build Validation (BV) environment: controller, server, proxy, monitoring, build hosts, and any number of minions across all supported OS families.
 
 > **Note:** This module is designed to be used by the Multi-Linux Manager QE CI pipelines via [susemanager-ci](https://github.com/SUSE/susemanager-ci). If you are looking to deploy a standard test environment, see the [`cucumber_testsuite` module](README_TESTING.md) instead.
 
 ## Overview
 
-Unlike other sumaform modules where each environment has its own `main.tf` with hardcoded values, the `build_validation` module uses a **single `main.tf`** shared across all BV environments. Environment-specific values — MAC addresses, hostnames, hypervisors, product versions — are provided entirely through a `terraform.tfvars` file that is assembled at pipeline runtime by susemanager-ci.
+Unlike other sumaform modules where each environment has its own `main.tf` with hardcoded values, the `test_environment` module uses a **single `main.tf`** shared across all BV environments. Environment-specific values — MAC addresses, hostnames, hypervisors, product versions — are provided entirely through a `terraform.tfvars` file that is assembled at pipeline runtime by susemanager-ci.
 
 This separation means:
 
@@ -43,7 +43,7 @@ The module receives variables populated from the assembled `terraform.tfvars`.
 
 A map describing every node in the environment plus a few environment-wide settings. The **presence of a key** is what controls whether a node is deployed.
 
-Assembled `terraform.tfvars` from susemanager-ci use the name `ENVIRONMENT_CONFIGURATION`. The sumaform module declares the Terraform variable `environment_configuration` (used as `var.environment_configuration` in [modules/build_validation/main.tf](modules/build_validation/main.tf)); the pipeline supplies the payload under the uppercase key expected by the root/wrapper configuration.
+Assembled `terraform.tfvars` from susemanager-ci use the name `ENVIRONMENT_CONFIGURATION`. The sumaform module declares the Terraform variable `environment_configuration` (used as `var.environment_configuration` in [modules/test_environment/main.tf](modules/test_environment/main.tf)); the pipeline supplies the payload under the uppercase key expected by the root/wrapper configuration.
 
 Required entries:
 
@@ -58,7 +58,7 @@ Most nodes only require `mac` and `name`. Some have additional optional fields:
 | `sles15sp5s390_minion`, `sles15sp5s390_sshminion` | `userid` (z/VM user ID) |
 | `monitoring_server` | optional `image` override |
 
-The map currently uses `name_prefix` as its BV-wide scalar. `product_version` is a separate module variable in `modules/build_validation/variables.tf`, and `url_prefix` is not consumed directly by the sumaform module.
+The map currently uses `name_prefix` as its BV-wide scalar. `product_version` is a separate module variable in `modules/test_environment/variables.tf`, and `url_prefix` is not consumed directly by the sumaform module.
 
 A trimmed example (see susemanager-ci for full files like [head](https://github.com/SUSE/susemanager-ci/blob/master/terracumber_config/tf_files/tfvars/build-validation-tfvars/mlmhead_build_validation_nue.tfvars)):
 
@@ -121,9 +121,9 @@ ENVIRONMENT_CONFIGURATION = {
 
 ### Deployable node keys
 
-Which nodes can be toggled is defined by `lookup(var.environment_configuration, "<key>", null)` (and related patterns) in [modules/build_validation/main.tf](modules/build_validation/main.tf). That file is the authoritative list of keys; adding or removing a node type is done there. Variable shape is declared in [modules/build_validation/variables.tf](modules/build_validation/variables.tf).
+Which nodes can be toggled is defined by `lookup(var.environment_configuration, "<key>", null)` (and related patterns) in [modules/test_environment/main.tf](modules/test_environment/main.tf). That file is the authoritative list of keys; adding or removing a node type is done there. Variable shape is declared in [modules/test_environment/variables.tf](modules/test_environment/variables.tf).
 
-Some SLE Micro / SL Micro `*_sshminion` modules exist only as commented-out workarounds in [modules/build_validation/main.tf](modules/build_validation/main.tf) and are not deployable in BV until uncommented.
+Some SLE Micro / SL Micro `*_sshminion` modules exist only as commented-out workarounds in [modules/test_environment/main.tf](modules/test_environment/main.tf) and are not deployable in BV until uncommented.
 
 **Special notes**
 
@@ -138,7 +138,7 @@ Some SLE Micro / SL Micro `*_sshminion` modules exist only as commented-out work
 
 A map of hypervisor connection details. The number of entries depends on the deployment site.
 
-Assembled tfvars use `BASE_CONFIGURATIONS`. The sumaform module declares `base_configurations` (and derives `module_base_configurations` internally from that input); see [modules/build_validation/variables.tf](modules/build_validation/variables.tf).
+Assembled tfvars use `BASE_CONFIGURATIONS`. The sumaform module declares `base_configurations` (and derives `module_base_configurations` internally from that input); see [modules/test_environment/variables.tf](modules/test_environment/variables.tf).
 
 - **Single-provider sites** (e.g. Nuremberg/Prague): one `base_core` entry, plus architecture-specific entries like `base_arm` or `base_ppc` if ARM or PowerPC nodes are present.
 - **Multi-provider sites** (e.g. SLC/backup): one entry per hypervisor, allowing VMs to be distributed across machines.

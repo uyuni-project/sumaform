@@ -172,7 +172,7 @@ module "server_containerized" {
 }
 
 module "server2_containerized" {
-  source             = "./bv_server_containerized"
+  source             = "./test_env_server_containerized"
   count              = lookup(var.environment_configuration, "server2_containerized", null) != null ? 1 : 0
   base_configuration = local.base_core
   name               = var.environment_configuration.server2_containerized.name
@@ -201,7 +201,7 @@ module "server2_containerized" {
 }
 
 module "server3_containerized" {
-  source             = "./bv_server_containerized"
+  source             = "./test_env_server_containerized"
   count              = lookup(var.environment_configuration, "server3_containerized", null) != null ? 1 : 0
   base_configuration = local.base_core
   name               = var.environment_configuration.server3_containerized.name
@@ -220,7 +220,7 @@ module "server3_containerized" {
 }
 
 module "server4_containerized" {
-  source             = "./bv_server_containerized"
+  source             = "./test_env_server_containerized"
   count              = lookup(var.environment_configuration, "server4_containerized", null) != null ? 1 : 0
   base_configuration = local.base_core
   name               = var.environment_configuration.server4_containerized.name
@@ -262,7 +262,7 @@ module "proxy_containerized" {
 
 module "proxy2_containerized" {
   providers = { libvirt = libvirt.host_retail }
-  source             = "./bv_proxy_containerized"
+  source             = "./test_env_proxy_containerized"
   count              = lookup(var.environment_configuration, "proxy2_containerized", null) != null ? 1 : 0
   base_configuration = local.base_retail
   name               = var.environment_configuration.proxy2_containerized.name
@@ -275,7 +275,7 @@ module "proxy2_containerized" {
 
 module "proxy3_containerized" {
   providers = { libvirt = libvirt.host_retail }
-  source             = "./bv_proxy_containerized"
+  source             = "./test_env_proxy_containerized"
   count              = lookup(var.environment_configuration, "proxy3_containerized", null) != null ? 1 : 0
   base_configuration = local.base_retail
   name               = var.environment_configuration.proxy3_containerized.name
@@ -876,7 +876,7 @@ module "opensuse161arm_minion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.opensuse161arm_minion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64.xsl")
+    xslt           = file("modules/test_environment/tune-aarch64.xsl")
   }
   auto_connect_to_master  = false
   use_os_released_updates = false
@@ -918,7 +918,7 @@ module "raspios13_minion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.raspios13_minion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64-raspios.xsl")
+    xslt           = file("modules/test_environment/tune-aarch64-raspios.xsl")
   }
   auto_connect_to_master  = false
   use_os_released_updates = false
@@ -1525,7 +1525,7 @@ module "opensuse161arm_sshminion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.opensuse161arm_sshminion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64.xsl")
+    xslt           = file("modules/test_environment/tune-aarch64.xsl")
   }
   use_os_released_updates = false
   gpg_keys                = ["default/gpg_keys/suse_staging.key"]
@@ -1565,7 +1565,7 @@ module "raspios13_sshminion" {
     overwrite_fqdn = "${var.environment_configuration.name_prefix}${var.environment_configuration.raspios13_sshminion.name}.${var.platform_location_configuration[var.location].domain}"
     memory         = 2048
     vcpu           = 2
-    xslt           = file("modules/build_validation/tune-aarch64-raspios.xsl")
+    xslt           = file("modules/test_environment/tune-aarch64-raspios.xsl")
   }
   use_os_released_updates = false
   ssh_key_path            = var.controller_public_ssh_key_path
