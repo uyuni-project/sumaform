@@ -132,7 +132,7 @@ module "cucumber_testsuite" {
       name = "controller"
     }
     server_kubernetes = {
-      # image = "slmicro62o" or "tumbleweedo". It's slmicro 6.2 by default.
+      # image = "slmicro62o" or "tumbleweedo". The default depends on product_version: tumbleweedo for uyuni-master, slmicro62o for head and 5.2.
       # Define name of the server. Uyuni-server by default.
       server_name = "uyuni-server"
 
@@ -153,9 +153,6 @@ module "cucumber_testsuite" {
       # repository, so override it for a public setup
       helm_chart_url = "oci://registry.opensuse.org/systemsmanagement/uyuni/master/charts/uyuni"
 
-      # Define a specific container image tag to install
-      container_tag = "latest"
-
       # Override the default image names for Server and Database containers
       # container_image = "server"
       # db_container_image = "server-postgresql"
@@ -172,7 +169,7 @@ module "cucumber_testsuite" {
       # login_timeout        = 28800
     }
     proxy_kubernetes = {
-      # image = "slmicro62o" or "tumbleweedo". It's slmicro 6.2 by default.
+      # image = "slmicro62o" or "tumbleweedo". The default depends on product_version: tumbleweedo for uyuni-master, slmicro62o for head and 5.2.
       
       # Define name of the proxy. Uyuni-proxy by default.
       proxy_name = "uyuni-proxy"
@@ -193,9 +190,6 @@ module "cucumber_testsuite" {
       # Helm oci; the module's own default points at an internal SUSE chart
       # repository, so override it for a public setup
       helm_chart_url = "oci://registry.opensuse.org/systemsmanagement/uyuni/master/charts/uyuni"
-
-      # Define a specific container image tag to install
-      container_tag = "latest"
 
       # Override the default image names for Server and Database containers
       # container_image = "server"
