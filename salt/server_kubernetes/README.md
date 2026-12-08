@@ -11,6 +11,8 @@ files, exchanges SSH keys with the proxy host, and exports the environment
 variables consumed by the installation (`HELM_CHART_NAME`, `HELM_CHART_URL`,
 `VALUES_YAML_PATH`, ...) to `/etc/profile.d/server_kubernetes_vars.sh`.
 
+The server install scenario needs `CC_USERNAME`, `CC_PASSWORD` and `SCC_SECRET_NAME` set on the server. This state only exports them when they are set, so set `cc_username` and `cc_password` in the example.
+
 ## Installing RKE2 and the server/proxy
 
 Once sumaform has finished provisioning, install RKE2 and deploy the server
