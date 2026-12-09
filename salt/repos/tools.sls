@@ -7,7 +7,8 @@
 {# Repository names in systemsmanagement:sumaform:tools #}
 {% set path = none %}
 {% if grains['osfullname'] == 'Leap' %}
-{% set path = 'openSUSE_Leap_' + grains['osrelease'] %}
+{# sumaform:tools has no openSUSE_Leap_16.1 build: every Leap 16 minor uses the 16.0 one #}
+{% set path = 'openSUSE_Leap_16.0' if grains['osrelease_info'][0] == 16 else 'openSUSE_Leap_' + grains['osrelease'] %}
 {% elif grains['osfullname'] == 'openSUSE Tumbleweed' %}
 {% set path = 'openSUSE_Tumbleweed' %}
 {% elif grains['osfullname'] == 'SL-Micro' and grains['osrelease'].startswith('6.') %}
