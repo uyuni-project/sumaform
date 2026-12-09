@@ -33,6 +33,20 @@ data "azurerm_platform_image" "smlm-proxy-52-byos" {
   sku       = "gen1"
 }
 
+data "azurerm_platform_image" "smlm-server-52-arm64-byos" {
+  location  = local.location
+  publisher = "susellc"
+  offer     = "manager-server-5-2-byos-arm64"
+  sku       = "gen2"
+}
+
+data "azurerm_platform_image" "smlm-proxy-52-arm64-byos" {
+  location  = local.location
+  publisher = "susellc"
+  offer     = "manager-proxy-5-2-byos-arm64"
+  sku       = "gen2"
+}
+
 // Azure only publishes the latest Leap 16 minor release under this offer
 data "azurerm_platform_image" "opensuse160o" {
   location  = local.location
@@ -149,6 +163,11 @@ locals {
         plan = { name = "gen1", product = "manager-server-5-2-byos-x86-64", publisher = "susellc" } },
       smlm-proxy-52-byos   = { platform_image = data.azurerm_platform_image.smlm-proxy-52-byos, tools_repo = "${local.tools_repo}/SLE15-Uyuni-Client-Tools/SLE_15/",
         plan = { name = "gen1", product = "manager-proxy-5-2-byos-x86-64", publisher = "susellc" } },
+      // "arm64" in the name selects the Ampere VM sizes in the host module
+      smlm-server-52-arm64-byos = { platform_image = data.azurerm_platform_image.smlm-server-52-arm64-byos, tools_repo = "${local.tools_repo}/SLE15-Uyuni-Client-Tools/SLE_15/",
+        plan = { name = "gen2", product = "manager-server-5-2-byos-arm64", publisher = "susellc" } },
+      smlm-proxy-52-arm64-byos  = { platform_image = data.azurerm_platform_image.smlm-proxy-52-arm64-byos, tools_repo = "${local.tools_repo}/SLE15-Uyuni-Client-Tools/SLE_15/",
+        plan = { name = "gen2", product = "manager-proxy-5-2-byos-arm64", publisher = "susellc" } },
     }
     },
     module.network.configuration,
