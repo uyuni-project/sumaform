@@ -120,12 +120,13 @@ Some roles such as `server` or `mirror` have specific defaults that override tho
 
 ## Images
 
-Available images: `opensuse160o`, `sles12sp5o`, `sles15sp5o`, `sles15sp6o`, `sles15sp7o`, `rhel8`, `rhel9`, `ubuntu2204` and `ubuntu2404`. Using any other image fails at plan time with the list of valid ones.
+Available images: `opensuse160o`, `sles12sp5o`, `sles15sp5o`, `sles15sp6o`, `sles15sp7o`, `rhel8`, `rhel9`, `ubuntu2204`, `ubuntu2404`, `smlm-server-52-byos`, `smlm-proxy-52-byos`, `smlm-server-52-arm64-byos` and `smlm-proxy-52-arm64-byos`. Using any other image fails at plan time with the list of valid ones.
 
 - `opensuse160o` follows the latest Leap 16 minor release, as Azure only publishes that one.
 - SLES images are BYOS: a mirror is needed to get their repositories.
 - The default SL Micro images of `server_containerized` and `proxy_containerized` are not available on Azure. Set `image = "sles15sp7o"` for SUSE Multi-Linux Manager 5.1, 5.2 and head.
-- Images with a Marketplace purchase plan (currently `opensuse160o`) require their terms to be accepted once per subscription, by an account with subscription-level rights: `az vm image terms accept --urn susellc:opensuse-leap-x86-64:gen1:latest`.
+- `smlm-server-52-byos` and `smlm-proxy-52-byos` (x86_64), `smlm-server-52-arm64-byos` and `smlm-proxy-52-arm64-byos` (arm64, Ampere VM sizes) are the SUSE Multi-Linux Manager 5.2 server and proxy BYOS Marketplace images: use them with `product_version = "5.2-released"`. sumaform does not register them to SCC; their product repositories come from `mirror` or, if it is not set, from dist.suse.de, which is only reachable from the SUSE network.
+- Images with a Marketplace purchase plan (currently `opensuse160o`, `smlm-server-52-byos`, `smlm-proxy-52-byos`, `smlm-server-52-arm64-byos` and `smlm-proxy-52-arm64-byos`) require their terms to be accepted once per subscription, by an account with subscription-level rights, one `az vm image terms accept --urn <urn>` per image: `susellc:opensuse-leap-x86-64:gen1:latest`, `susellc:manager-server-5-2-byos-x86-64:gen1:latest`, `susellc:manager-proxy-5-2-byos-x86-64:gen1:latest`, `susellc:manager-server-5-2-byos-arm64:gen2:latest`, `susellc:manager-proxy-5-2-byos-arm64:gen2:latest`.
 
 cloud-init installs `venv-salt-minion` from the client tools repositories on all images.
 

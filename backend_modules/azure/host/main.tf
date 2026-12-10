@@ -4,8 +4,8 @@ locals {
   arm            = length(regexall("arm64", var.image)) > 0
   platform_image = lookup(lookup(var.base_configuration["platform_image_info"], var.image, {}), "platform_image", var.image)
   // purchase plan of Marketplace images that have one, null otherwise
-  plan           = lookup(lookup(var.base_configuration["platform_image_info"], var.image, {}), "plan", null)
-  disk_snapshot  = lookup(var.volume_provider_settings, "volume_snapshot", null)
+  plan          = lookup(lookup(var.base_configuration["platform_image_info"], var.image, {}), "plan", null)
+  disk_snapshot = lookup(var.volume_provider_settings, "volume_snapshot", null)
   provider_settings = merge({
     public_key_location    = var.base_configuration["public_key_location"]
     key_file               = var.base_configuration["key_file"]
@@ -32,10 +32,17 @@ locals {
   location                     = var.base_configuration["location"]
   product_version              = var.product_version != null ? var.product_version : var.base_configuration["product_version"]
 
+  // keys the hosts authorize: given to cloud-init too, so hosts Salt does not provision (e.g. the proxy) accept the controller
+  authorized_keys = concat(
+    var.base_configuration["ssh_key_path"] != null ? [trimspace(file(var.base_configuration["ssh_key_path"]))] : [],
+    var.ssh_key_path != null ? [trimspace(file(var.ssh_key_path))] : [],
+  )
+
   user_data = templatefile("${path.module}/user_data.yaml", {
     image           = var.image
     public_instance = local.public_instance
     tools_repo      = lookup(lookup(var.base_configuration["platform_image_info"], var.image, {}), "tools_repo", "")
+    authorized_keys = local.authorized_keys
   })
 }
 
@@ -219,23 +226,21 @@ resource "terraform_data" "host_salt_configuration" {
         hostname  = azurerm_linux_virtual_machine.instance[count.index].name
         domain    = azurerm_network_interface.suma-main-nic[count.index].internal_domain_name_suffix
         use_avahi = false
+        provider  = "azure"
 
-        timezone                = var.base_configuration["timezone"]
-        use_ntp                 = var.base_configuration["use_ntp"]
-        testsuite               = var.base_configuration["testsuite"]
-        roles                   = var.roles
-        product_version         = local.product_version
-        use_os_released_updates = var.use_os_released_updates
-        additional_repos        = var.additional_repos
-        additional_repos_only   = var.additional_repos_only
-        additional_certs        = var.additional_certs
-        additional_packages     = var.additional_packages
-        install_salt_bundle     = var.install_salt_bundle
-        swap_file_size          = var.swap_file_size
-        authorized_keys = concat(
-          var.base_configuration["ssh_key_path"] != null ? [trimspace(file(var.base_configuration["ssh_key_path"]))] : [],
-          var.ssh_key_path != null ? [trimspace(file(var.ssh_key_path))] : [],
-        )
+        timezone                      = var.base_configuration["timezone"]
+        use_ntp                       = var.base_configuration["use_ntp"]
+        testsuite                     = var.base_configuration["testsuite"]
+        roles                         = var.roles
+        product_version               = local.product_version
+        use_os_released_updates       = var.use_os_released_updates
+        additional_repos              = var.additional_repos
+        additional_repos_only         = var.additional_repos_only
+        additional_certs              = var.additional_certs
+        additional_packages           = var.additional_packages
+        install_salt_bundle           = var.install_salt_bundle
+        swap_file_size                = var.swap_file_size
+        authorized_keys               = local.authorized_keys
         gpg_keys                      = var.gpg_keys
         connect_to_base_network       = var.connect_to_base_network
         connect_to_additional_network = var.connect_to_additional_network
