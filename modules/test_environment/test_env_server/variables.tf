@@ -55,22 +55,22 @@ variable "ssh_key_path" {
 
 variable "memory" {
   description = "memory for server"
-  default = 16384
+  default     = 16384
 }
 
 variable "vcpu" {
   description = "number of vcpus for server"
-  default = 8
+  default     = 8
 }
 
 variable "repository_disk_size" {
   description = "repository disk size"
-  default = 3072
+  default     = 3072
 }
 
 variable "database_disk_size" {
   description = "database disk size"
-  default = 300
+  default     = 300
 }
 
 variable "deploy_coco_attestation" {
@@ -80,22 +80,22 @@ variable "deploy_coco_attestation" {
 
 variable "main_disk_size" {
   description = "Size of main disk, defined in GiB"
-  default = 100
+  default     = 100
 }
 
 variable "disable_auto_bootstrap" {
   description = "disable the default bootstrap mgr-create-bootstrap-repo call after product synchronization"
-  default = true
+  default     = true
 }
 
 variable "disable_auto_channel_sync" {
   description = "disable automatic channel synchronization after product synchronization"
-  default = true
+  default     = true
 }
 
 variable "use_os_released_updates" {
   description = "Apply all updates from SUSE Linux Enterprise repos"
-  default = true
+  default     = true
 }
 
 variable "deploy_saline" {
@@ -112,4 +112,16 @@ variable "skip_server_install" {
   description = "Do not install and configure the server container; only prepare the host (podman, mgradm, mgradm.yaml). Used when the Uyuni testsuite performs the installation itself."
   type        = bool
   default     = false
+}
+
+variable "settings" {
+  description = "Optional per-host overrides: the host entry of environment_configuration. Same keys for the podman and the rke2 module (container_tag, container_registry, ...); a key left out uses the default"
+  type        = any
+  default     = {}
+}
+
+variable "runtime" {
+  description = "podman or rke2: picks the containerized or the kubernetes module"
+  type        = string
+  default     = "podman"
 }

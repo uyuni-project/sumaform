@@ -9,14 +9,14 @@ locals {
   base_arm_configuration = try(var.base_configurations.base_arm, null)
   base_ppc_configuration = try(var.base_configurations.base_ppc, null)
 
-  server_configuration = module.server_containerized[0].configuration
-  proxy_configuration = length(module.proxy_containerized) > 0 ? module.proxy_containerized[0].configuration : local.empty_server_proxy_config
+  server_configuration = module.servers["server_containerized"].configuration
+  proxy_configuration = contains(keys(module.proxies), "proxy_containerized") ? module.proxies["proxy_containerized"].configuration : local.empty_server_proxy_config
   // The controller only needs the names and MAC addresses of the other hosts, not for them to be provisioned:
   // use the configurations available once the VMs exist, so that it does not wait for every other host.
   // try() instead of length(module.x) > 0: a reference to a whole module depends on all its outputs,
   // including the configuration that is only available once the host is provisioned
-  early_server_configuration = module.server_containerized[0].early_configuration
-  early_proxy_configuration = try(module.proxy_containerized[0].early_configuration, local.empty_server_proxy_config)
+  early_server_configuration = module.servers["server_containerized"].early_configuration
+  early_proxy_configuration = try(module.proxies["proxy_containerized"].early_configuration, local.empty_server_proxy_config)
   empty_minion_config = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
   empty_terminal_config = { private_mac = null, private_ip = null, private_name = null, image = null }
   empty_server_proxy_config = { hostname = null }
@@ -121,170 +121,100 @@ module "base_s390" {
   }
 }
 
-module "server_containerized" {
-  source             = "../server_containerized"
-  count              = lookup(var.environment_configuration, "server_containerized", null) != null ? 1 : 0
+# server, server2, server3 and server4 (hub) are the same module: the key of environment_configuration names the instance
+module "servers" {
+  for_each = { for key in local.server_keys : key => var.environment_configuration[key] if lookup(var.environment_configuration, key, null) != null }
+
+  source             = "./test_env_server"
   base_configuration = local.base_core
-  name               = var.environment_configuration.server_containerized.name
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server_containerized.image
-  provider_settings = {
-    mac    = var.environment_configuration.server_containerized.mac
-    memory = var.server_containerized_memory
-    vcpu   = var.server_containerized_vcpu
-  }
-  runtime              = "podman"
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  main_disk_size       = var.server_containerized_main_disk_size
+  name               = each.value.name
+  mac                = each.value.mac
+  image              = var.base_os != null ? var.base_os : each.value.image
+  runtime            = try(each.value.runtime, "podman")
+  settings           = each.value
+  # Sizing and behavior default to the values of server_containerized, overridable from each server entry
+  memory                    = try(each.value.memory, var.server_containerized_memory)
+  vcpu                      = try(each.value.vcpu, var.server_containerized_vcpu)
+  main_disk_size            = try(each.value.main_disk_size, var.server_containerized_main_disk_size)
+  repository_disk_size      = try(each.value.repository_disk_size, var.server_containerized_repository_disk_size)
+  database_disk_size        = try(each.value.database_disk_size, var.server_containerized_database_disk_size)
+  disable_auto_bootstrap    = try(each.value.disable_auto_bootstrap, var.server_containerized_disable_auto_bootstrap)
+  disable_auto_channel_sync = try(each.value.disable_auto_channel_sync, var.server_containerized_disable_auto_channel_sync)
+  use_os_released_updates   = try(each.value.use_os_released_updates, var.server_containerized_use_os_released_updates)
+  use_mirror                = try(each.value.use_mirror, local.server_mounted_mirror != null)
+  mirror                    = local.server_mounted_mirror
+  mirror_nfs_server         = try(each.value.mirror_nfs_server, local.mirror_nfs_server)
+  container_registry        = var.server_container_registry
+  container_image           = var.server_container_image
 
-  repository_disk_size           = var.server_containerized_repository_disk_size
-  database_disk_size             = var.server_containerized_database_disk_size
-  container_tag                  = "latest"
-  beta_enabled                   = false
-  server_mounted_mirror          = local.server_mounted_mirror
-  mirror_nfs_server              = local.mirror_nfs_server
-  java_debugging                 = true
-  auto_accept                    = false
-  disable_firewall               = false
-  allow_postgres_connections     = false
-  skip_changelog_import          = false
-  mgr_sync_autologin             = false
-  create_sample_channel          = false
-  create_sample_activation_key   = false
-  create_sample_bootstrap_script = false
-  publish_private_ssl_key        = false
-  use_os_released_updates        = var.server_containerized_use_os_released_updates
-  disable_download_tokens        = false
-  large_deployment               = true
-  disable_auto_bootstrap         = var.server_containerized_disable_auto_bootstrap
-  disable_auto_channel_sync      = var.server_containerized_disable_auto_channel_sync
-  ssh_key_path                   = var.controller_public_ssh_key_path
-  from_email                     = "root@suse.de"
-  provision                      = true
+  deploy_coco_attestation = try(each.value.deploy_coco_attestation, true)
+  deploy_saline           = try(each.value.deploy_saline, true)
+  deploy_hub_api          = try(each.value.deploy_hub_api, true)
+  skip_server_install     = try(each.value.skip_server_install, false)
 
-  deploy_coco_attestation        = try(var.environment_configuration.server_containerized.deploy_coco_attestation, true)
-  deploy_saline                  = try(var.environment_configuration.server_containerized.deploy_saline, true)
-  deploy_hub_api                 = try(var.environment_configuration.server_containerized.deploy_hub_api, true)
-
-  skip_server_install            = try(var.environment_configuration.server_containerized.skip_server_install, false)
-
-  additional_repos               = local.additional_repos["server_containerized"]
+  additional_repos = local.additional_repos[each.key]
+  ssh_key_path     = var.controller_public_ssh_key_path
 }
 
-module "server2_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server2_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server2_containerized.name
-  mac                = var.environment_configuration.server2_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server2_containerized.image
-  # Sizing and behavior default to the values of server_containerized, overridable from server2_containerized
-  memory                    = try(var.environment_configuration.server2_containerized.memory, var.server_containerized_memory)
-  vcpu                      = try(var.environment_configuration.server2_containerized.vcpu, var.server_containerized_vcpu)
-  main_disk_size            = try(var.environment_configuration.server2_containerized.main_disk_size, var.server_containerized_main_disk_size)
-  repository_disk_size      = try(var.environment_configuration.server2_containerized.repository_disk_size, var.server_containerized_repository_disk_size)
-  database_disk_size        = try(var.environment_configuration.server2_containerized.database_disk_size, var.server_containerized_database_disk_size)
-  disable_auto_bootstrap    = try(var.environment_configuration.server2_containerized.disable_auto_bootstrap, var.server_containerized_disable_auto_bootstrap)
-  disable_auto_channel_sync = try(var.environment_configuration.server2_containerized.disable_auto_channel_sync, var.server_containerized_disable_auto_channel_sync)
-  use_os_released_updates   = try(var.environment_configuration.server2_containerized.use_os_released_updates, var.server_containerized_use_os_released_updates)
-  use_mirror         = try(var.environment_configuration.server2_containerized.use_mirror, local.server_mounted_mirror != null)
-  mirror             = local.server_mounted_mirror
-  mirror_nfs_server  = try(var.environment_configuration.server2_containerized.mirror_nfs_server, local.mirror_nfs_server)
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server2_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server2_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server2_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server2_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server2_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+// The old modules are moved to the legacy name inside test_env_server / test_env_proxy, which moves it to module.containerized[0]
+// (a direct move to module.containerized[0] is ambiguous with that one)
+moved {
+  from = module.server_containerized[0]
+  to   = module.servers["server_containerized"].module.server_containerized
 }
 
-module "server3_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server3_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server3_containerized.name
-  mac                = var.environment_configuration.server3_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server3_containerized.image
-  use_mirror         = try(var.environment_configuration.server3_containerized.use_mirror, true)
-  mirror             = var.platform_location_configuration[var.location].mirror
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server3_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server3_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server3_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server3_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server3_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.server2_containerized[0]
+  to   = module.servers["server2_containerized"]
 }
 
-module "server4_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server4_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server4_containerized.name
-  mac                = var.environment_configuration.server4_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server4_containerized.image
-  use_mirror         = try(var.environment_configuration.server4_containerized.use_mirror, true)
-  mirror             = var.platform_location_configuration[var.location].mirror
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server4_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server4_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server4_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server4_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server4_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.server3_containerized[0]
+  to   = module.servers["server3_containerized"]
 }
 
-module "proxy_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "../proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy_containerized", null) != null ? 1 : 0
+moved {
+  from = module.server4_containerized[0]
+  to   = module.servers["server4_containerized"]
+}
+
+
+
+# proxy, proxy2 and proxy3 are the same module
+module "proxies" {
+  for_each = { for key in local.proxy_keys : key => var.environment_configuration[key] if lookup(var.environment_configuration, key, null) != null }
+
+  providers          = { libvirt = libvirt.host_retail }
+  source             = "./test_env_proxy"
   base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy_containerized.name
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy_containerized.image
-  provider_settings = merge({
-    mac    = var.environment_configuration.proxy_containerized.mac
-    memory = try(var.environment_configuration.proxy_containerized.memory, 4096)
-  }, try({ vcpu = var.environment_configuration.proxy_containerized.vcpu }, {}))
-  main_disk_size       = try(var.environment_configuration.proxy_containerized.main_disk_size, 200)
-  runtime              = "podman"
-  container_registry   = var.proxy_container_registry
-  container_tag        = "latest"
-  auto_configure       = false
-  ssh_key_path         = var.controller_public_ssh_key_path
-  provision            = true
-
-  additional_repos     = local.additional_repos["proxy_containerized"]
-}
-
-module "proxy2_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "./test_env_proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy2_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy2_containerized.name
-  mac                = var.environment_configuration.proxy2_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy2_containerized.image
-  container_registry   = var.proxy_container_registry
-  additional_repos   = local.additional_repos["proxy2_containerized"]
+  name               = each.value.name
+  mac                = each.value.mac
+  image              = var.base_os != null ? var.base_os : each.value.image
+  runtime            = try(each.value.runtime, "podman")
+  settings           = each.value
+  memory             = try(each.value.memory, 4096)
+  vcpu               = try(each.value.vcpu, null)
+  main_disk_size     = try(each.value.main_disk_size, 200)
+  container_registry = var.proxy_container_registry
+  additional_repos   = local.additional_repos[each.key]
   ssh_key_path       = var.controller_public_ssh_key_path
 }
 
-module "proxy3_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "./test_env_proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy3_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy3_containerized.name
-  mac                = var.environment_configuration.proxy3_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy3_containerized.image
-  container_registry   = var.proxy_container_registry
-  additional_repos   = local.additional_repos["proxy3_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.proxy_containerized[0]
+  to   = module.proxies["proxy_containerized"].module.proxy_containerized
 }
+
+moved {
+  from = module.proxy2_containerized[0]
+  to   = module.proxies["proxy2_containerized"]
+}
+
+moved {
+  from = module.proxy3_containerized[0]
+  to   = module.proxies["proxy3_containerized"]
+}
+
 
 module "sles12sp5_minion" {
   providers = { libvirt = libvirt.host_old_sle }
@@ -1774,14 +1704,14 @@ module "dhcp_dns" {
   providers = { libvirt = libvirt.host_retail }
   source             = "../dhcp_dns"
   count = (
-  length(module.proxy_containerized) > 0 &&
+  contains(keys(module.proxies), "proxy_containerized") &&
   try(var.base_configurations.base_core["additional_network"], null) != null
   ) ? 1 : 0
   base_configuration = local.base_retail
   name               = "dhcp-dns"
   image              = "opensuse160o"
   private_hosts = concat(
-    module.proxy_containerized[*].configuration,
+    [for key, m in module.proxies : m.configuration if key == "proxy_containerized"],
     module.sles15sp6_terminal[*].configuration,
     module.sles15sp7_terminal[*].configuration
   )
@@ -1843,11 +1773,11 @@ module "controller" {
   server_configuration  = local.early_server_configuration
   proxy_configuration   = local.early_proxy_configuration
 
-  server2_configuration = try(module.server2_containerized[0].early_configuration, local.empty_server_proxy_config)
-  server3_configuration = try(module.server3_containerized[0].early_configuration, local.empty_server_proxy_config)
-  server4_configuration = try(module.server4_containerized[0].early_configuration, local.empty_server_proxy_config)
-  proxy2_configuration  = try(module.proxy2_containerized[0].early_configuration, local.empty_server_proxy_config)
-  proxy3_configuration  = try(module.proxy3_containerized[0].early_configuration, local.empty_server_proxy_config)
+  server2_configuration = try(module.servers["server2_containerized"].early_configuration, local.empty_server_proxy_config)
+  server3_configuration = try(module.servers["server3_containerized"].early_configuration, local.empty_server_proxy_config)
+  server4_configuration = try(module.servers["server4_containerized"].early_configuration, local.empty_server_proxy_config)
+  proxy2_configuration  = try(module.proxies["proxy2_containerized"].early_configuration, local.empty_server_proxy_config)
+  proxy3_configuration  = try(module.proxies["proxy3_containerized"].early_configuration, local.empty_server_proxy_config)
 
   sles12sp5_minion_configuration    = try(module.sles12sp5_minion[0].early_configuration, local.empty_minion_config)
   sles12sp5_sshminion_configuration = try(module.sles12sp5_sshminion[0].early_configuration, local.empty_minion_config)
