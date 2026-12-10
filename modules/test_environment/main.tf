@@ -1,25 +1,25 @@
 locals {
-  base_core = var.module_base_configurations["default"]
+  base_core    = var.module_base_configurations["default"]
   base_old_sle = lookup(var.module_base_configurations, "old_sle", local.base_core)
   base_new_sle = lookup(var.module_base_configurations, "new_sle", local.base_core)
-  host_rhlike  = lookup(var.module_base_configurations, "rhlike",  local.base_core)
+  host_rhlike  = lookup(var.module_base_configurations, "rhlike", local.base_core)
   host_deblike = lookup(var.module_base_configurations, "deblike", local.base_core)
-  base_retail  = lookup(var.module_base_configurations, "retail",  local.base_core)
+  base_retail  = lookup(var.module_base_configurations, "retail", local.base_core)
 
   base_arm_configuration = try(var.base_configurations.base_arm, null)
   base_ppc_configuration = try(var.base_configurations.base_ppc, null)
 
-  server_configuration = module.server_containerized[0].configuration
-  proxy_configuration = length(module.proxy_containerized) > 0 ? module.proxy_containerized[0].configuration : local.empty_server_proxy_config
+  server_configuration = module.servers["server_containerized"].configuration
+  proxy_configuration  = contains(keys(module.proxies), "proxy_containerized") ? module.proxies["proxy_containerized"].configuration : local.empty_server_proxy_config
   // The controller only needs the names and MAC addresses of the other hosts, not for them to be provisioned:
   // use the configurations available once the VMs exist, so that it does not wait for every other host.
   // try() instead of length(module.x) > 0: a reference to a whole module depends on all its outputs,
   // including the configuration that is only available once the host is provisioned
-  early_server_configuration = module.server_containerized[0].early_configuration
-  early_proxy_configuration = try(module.proxy_containerized[0].early_configuration, local.empty_server_proxy_config)
-  empty_minion_config = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
-  empty_terminal_config = { private_mac = null, private_ip = null, private_name = null, image = null }
-  empty_server_proxy_config = { hostname = null }
+  early_server_configuration = module.servers["server_containerized"].early_configuration
+  early_proxy_configuration  = try(module.proxies["proxy_containerized"].early_configuration, local.empty_server_proxy_config)
+  empty_minion_config        = { ids = [], hostnames = [], macaddrs = [], private_macs = [], ipaddrs = [] }
+  empty_terminal_config      = { private_mac = null, private_ip = null, private_name = null, image = null }
+  empty_server_proxy_config  = { hostname = null }
 
   # null = no mirror. Shared by server and server2 so both mount the same mirror by default
   server_mounted_mirror = var.server_containerized_server_mounted_mirror == null ? (try(var.environment_configuration.server_containerized.use_mirror, true) ? var.platform_location_configuration[var.location].mirror : null) : (var.server_containerized_server_mounted_mirror == "" ? null : var.server_containerized_server_mounted_mirror)
@@ -29,8 +29,12 @@ locals {
 locals {
   # BEGIN transactional-repos
   transactional_os_prefixes = ["slmicro", "slemicro"]
-  server_keys = ["server_containerized", "server2_containerized", "server3_containerized", "server4_containerized"]
-  proxy_keys  = ["proxy_containerized", "proxy2_containerized", "proxy3_containerized"]
+  server_keys               = ["server_containerized", "server2_containerized", "server3_containerized", "server4_containerized"]
+  proxy_keys                = ["proxy_containerized", "proxy2_containerized", "proxy3_containerized"]
+  # server3 and server4 keep the sizing defaults they had before the refactor (16 GB, 100 GiB, 3072 GiB, 300 GiB)
+  secondary_hub_server = { for key in local.server_keys : key => contains(["server3_containerized", "server4_containerized"], key) }
+  # Any RKE2 server: the controller needs kubectl, helm and the PV flags
+  has_kubernetes_server = anytrue([for key in local.server_keys : try(var.environment_configuration[key].runtime, "podman") == "rke2"])
 
   # Same precedence as the module blocks: the global base_os override wins over the per-instance image.
   effective_image = {
@@ -114,180 +118,112 @@ module "base_s390" {
   domain          = var.platform_location_configuration[var.location].domain
   product_version = var.product_version
 
-  ssh_key_path    = var.controller_public_ssh_key_path
-  testsuite       = true
+  ssh_key_path = var.controller_public_ssh_key_path
+  testsuite    = true
   provider_settings = {
     key_file = var.controller_private_ssh_key_path
   }
 }
 
-module "server_containerized" {
-  source             = "../server_containerized"
-  count              = lookup(var.environment_configuration, "server_containerized", null) != null ? 1 : 0
+# server, server2, server3 and server4 (hub) are the same module: the key of environment_configuration names the instance
+module "servers" {
+  for_each = { for key in local.server_keys : key => var.environment_configuration[key] if lookup(var.environment_configuration, key, null) != null }
+
+  source             = "./test_env_server"
   base_configuration = local.base_core
-  name               = var.environment_configuration.server_containerized.name
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server_containerized.image
-  provider_settings = {
-    mac    = var.environment_configuration.server_containerized.mac
-    memory = var.server_containerized_memory
-    vcpu   = var.server_containerized_vcpu
-  }
-  runtime              = "podman"
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  main_disk_size       = var.server_containerized_main_disk_size
+  name               = each.value.name
+  mac                = each.value.mac
+  image              = var.base_os != null ? var.base_os : each.value.image
+  runtime            = try(each.value.runtime, "podman")
+  settings           = each.value
+  # Sizing and behavior default to the values of server_containerized, overridable from each server entry
+  memory                    = try(each.value.memory, local.secondary_hub_server[each.key] ? 16384 : var.server_containerized_memory)
+  vcpu                      = try(each.value.vcpu, var.server_containerized_vcpu)
+  main_disk_size            = try(each.value.main_disk_size, local.secondary_hub_server[each.key] ? 100 : var.server_containerized_main_disk_size)
+  repository_disk_size      = try(each.value.repository_disk_size, local.secondary_hub_server[each.key] ? 3072 : var.server_containerized_repository_disk_size)
+  database_disk_size        = try(each.value.database_disk_size, local.secondary_hub_server[each.key] ? 300 : var.server_containerized_database_disk_size)
+  disable_auto_bootstrap    = try(each.value.disable_auto_bootstrap, var.server_containerized_disable_auto_bootstrap)
+  disable_auto_channel_sync = try(each.value.disable_auto_channel_sync, var.server_containerized_disable_auto_channel_sync)
+  use_os_released_updates   = try(each.value.use_os_released_updates, var.server_containerized_use_os_released_updates)
+  use_mirror                = try(each.value.use_mirror, local.server_mounted_mirror != null)
+  mirror                    = local.server_mounted_mirror
+  mirror_nfs_server         = try(each.value.mirror_nfs_server, local.mirror_nfs_server)
+  container_registry        = var.server_container_registry
+  container_image           = var.server_container_image
 
-  repository_disk_size           = var.server_containerized_repository_disk_size
-  database_disk_size             = var.server_containerized_database_disk_size
-  container_tag                  = "latest"
-  beta_enabled                   = false
-  server_mounted_mirror          = local.server_mounted_mirror
-  mirror_nfs_server              = local.mirror_nfs_server
-  java_debugging                 = true
-  auto_accept                    = false
-  disable_firewall               = false
-  allow_postgres_connections     = false
-  skip_changelog_import          = false
-  mgr_sync_autologin             = false
-  create_sample_channel          = false
-  create_sample_activation_key   = false
-  create_sample_bootstrap_script = false
-  publish_private_ssl_key        = false
-  use_os_released_updates        = var.server_containerized_use_os_released_updates
-  disable_download_tokens        = false
-  large_deployment               = true
-  disable_auto_bootstrap         = var.server_containerized_disable_auto_bootstrap
-  disable_auto_channel_sync      = var.server_containerized_disable_auto_channel_sync
-  ssh_key_path                   = var.controller_public_ssh_key_path
-  from_email                     = "root@suse.de"
-  provision                      = true
+  deploy_coco_attestation = try(each.value.deploy_coco_attestation, true)
+  deploy_saline           = try(each.value.deploy_saline, true)
+  deploy_hub_api          = try(each.value.deploy_hub_api, true)
+  skip_server_install     = try(each.value.skip_server_install, false)
 
-  deploy_coco_attestation        = try(var.environment_configuration.server_containerized.deploy_coco_attestation, true)
-  deploy_saline                  = try(var.environment_configuration.server_containerized.deploy_saline, true)
-  deploy_hub_api                 = try(var.environment_configuration.server_containerized.deploy_hub_api, true)
-
-  skip_server_install            = try(var.environment_configuration.server_containerized.skip_server_install, false)
-
-  additional_repos               = local.additional_repos["server_containerized"]
+  additional_repos = local.additional_repos[each.key]
+  ssh_key_path     = var.controller_public_ssh_key_path
 }
 
-module "server2_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server2_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server2_containerized.name
-  mac                = var.environment_configuration.server2_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server2_containerized.image
-  # Sizing and behavior default to the values of server_containerized, overridable from server2_containerized
-  memory                    = try(var.environment_configuration.server2_containerized.memory, var.server_containerized_memory)
-  vcpu                      = try(var.environment_configuration.server2_containerized.vcpu, var.server_containerized_vcpu)
-  main_disk_size            = try(var.environment_configuration.server2_containerized.main_disk_size, var.server_containerized_main_disk_size)
-  repository_disk_size      = try(var.environment_configuration.server2_containerized.repository_disk_size, var.server_containerized_repository_disk_size)
-  database_disk_size        = try(var.environment_configuration.server2_containerized.database_disk_size, var.server_containerized_database_disk_size)
-  disable_auto_bootstrap    = try(var.environment_configuration.server2_containerized.disable_auto_bootstrap, var.server_containerized_disable_auto_bootstrap)
-  disable_auto_channel_sync = try(var.environment_configuration.server2_containerized.disable_auto_channel_sync, var.server_containerized_disable_auto_channel_sync)
-  use_os_released_updates   = try(var.environment_configuration.server2_containerized.use_os_released_updates, var.server_containerized_use_os_released_updates)
-  use_mirror         = try(var.environment_configuration.server2_containerized.use_mirror, local.server_mounted_mirror != null)
-  mirror             = local.server_mounted_mirror
-  mirror_nfs_server  = try(var.environment_configuration.server2_containerized.mirror_nfs_server, local.mirror_nfs_server)
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server2_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server2_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server2_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server2_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server2_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+// The old modules are moved to the legacy name inside test_env_server / test_env_proxy, which moves it to module.containerized[0]
+// (a direct move to module.containerized[0] is ambiguous with that one)
+moved {
+  from = module.server_containerized[0]
+  to   = module.servers["server_containerized"].module.server_containerized
 }
 
-module "server3_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server3_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server3_containerized.name
-  mac                = var.environment_configuration.server3_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server3_containerized.image
-  use_mirror         = try(var.environment_configuration.server3_containerized.use_mirror, true)
-  mirror             = var.platform_location_configuration[var.location].mirror
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server3_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server3_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server3_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server3_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server3_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.server2_containerized[0]
+  to   = module.servers["server2_containerized"]
 }
 
-module "server4_containerized" {
-  source             = "./test_env_server_containerized"
-  count              = lookup(var.environment_configuration, "server4_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_core
-  name               = var.environment_configuration.server4_containerized.name
-  mac                = var.environment_configuration.server4_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.server4_containerized.image
-  use_mirror         = try(var.environment_configuration.server4_containerized.use_mirror, true)
-  mirror             = var.platform_location_configuration[var.location].mirror
-  container_registry   = var.server_container_registry
-  container_image      = var.server_container_image
-  deploy_coco_attestation = try(var.environment_configuration.server4_containerized.deploy_coco_attestation, true)
-  deploy_saline           = try(var.environment_configuration.server4_containerized.deploy_saline, true)
-  deploy_hub_api          = try(var.environment_configuration.server4_containerized.deploy_hub_api, true)
-  skip_server_install     = try(var.environment_configuration.server4_containerized.skip_server_install, false)
-  additional_repos   = local.additional_repos["server4_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.server3_containerized[0]
+  to   = module.servers["server3_containerized"]
 }
 
-module "proxy_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "../proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy_containerized", null) != null ? 1 : 0
+moved {
+  from = module.server4_containerized[0]
+  to   = module.servers["server4_containerized"]
+}
+
+
+
+# proxy, proxy2 and proxy3 are the same module
+module "proxies" {
+  for_each = { for key in local.proxy_keys : key => var.environment_configuration[key] if lookup(var.environment_configuration, key, null) != null }
+
+  providers          = { libvirt = libvirt.host_retail }
+  source             = "./test_env_proxy"
   base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy_containerized.name
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy_containerized.image
-  provider_settings = merge({
-    mac    = var.environment_configuration.proxy_containerized.mac
-    memory = try(var.environment_configuration.proxy_containerized.memory, 4096)
-  }, try({ vcpu = var.environment_configuration.proxy_containerized.vcpu }, {}))
-  main_disk_size       = try(var.environment_configuration.proxy_containerized.main_disk_size, 200)
-  runtime              = "podman"
-  container_registry   = var.proxy_container_registry
-  container_tag        = "latest"
-  auto_configure       = false
-  ssh_key_path         = var.controller_public_ssh_key_path
-  provision            = true
-
-  additional_repos     = local.additional_repos["proxy_containerized"]
-}
-
-module "proxy2_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "./test_env_proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy2_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy2_containerized.name
-  mac                = var.environment_configuration.proxy2_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy2_containerized.image
-  container_registry   = var.proxy_container_registry
-  additional_repos   = local.additional_repos["proxy2_containerized"]
+  name               = each.value.name
+  mac                = each.value.mac
+  image              = var.base_os != null ? var.base_os : each.value.image
+  runtime            = try(each.value.runtime, "podman")
+  settings           = each.value
+  memory             = try(each.value.memory, 4096)
+  vcpu               = try(each.value.vcpu, null)
+  main_disk_size     = try(each.value.main_disk_size, 200)
+  container_registry = var.proxy_container_registry
+  additional_repos   = local.additional_repos[each.key]
   ssh_key_path       = var.controller_public_ssh_key_path
+
+  server_configuration = local.early_server_configuration
 }
 
-module "proxy3_containerized" {
-  providers = { libvirt = libvirt.host_retail }
-  source             = "./test_env_proxy_containerized"
-  count              = lookup(var.environment_configuration, "proxy3_containerized", null) != null ? 1 : 0
-  base_configuration = local.base_retail
-  name               = var.environment_configuration.proxy3_containerized.name
-  mac                = var.environment_configuration.proxy3_containerized.mac
-  image              = var.base_os != null ? var.base_os : var.environment_configuration.proxy3_containerized.image
-  container_registry   = var.proxy_container_registry
-  additional_repos   = local.additional_repos["proxy3_containerized"]
-  ssh_key_path       = var.controller_public_ssh_key_path
+moved {
+  from = module.proxy_containerized[0]
+  to   = module.proxies["proxy_containerized"].module.proxy_containerized
 }
+
+moved {
+  from = module.proxy2_containerized[0]
+  to   = module.proxies["proxy2_containerized"]
+}
+
+moved {
+  from = module.proxy3_containerized[0]
+  to   = module.proxies["proxy3_containerized"]
+}
+
 
 module "sles12sp5_minion" {
-  providers = { libvirt = libvirt.host_old_sle }
+  providers          = { libvirt = libvirt.host_old_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles12sp5_minion", null) != null ? 1 : 0
   base_configuration = local.base_old_sle
@@ -303,7 +239,7 @@ module "sles12sp5_minion" {
 }
 
 module "sles15sp4_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles15sp4_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -320,7 +256,7 @@ module "sles15sp4_minion" {
 }
 
 module "sles15sp5_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles15sp5_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -337,7 +273,7 @@ module "sles15sp5_minion" {
 }
 
 module "sles15sp6_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles15sp6_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -354,7 +290,7 @@ module "sles15sp6_minion" {
 }
 
 module "sles15sp7_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles15sp7_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -371,7 +307,7 @@ module "sles15sp7_minion" {
 }
 
 module "sles160_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles160_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -388,7 +324,7 @@ module "sles160_minion" {
 }
 
 module "slesforsap15sp5_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slesforsap15sp5_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -405,7 +341,7 @@ module "slesforsap15sp5_minion" {
 }
 
 module "slesforsap15sp6_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slesforsap15sp6_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -422,7 +358,7 @@ module "slesforsap15sp6_minion" {
 }
 
 module "slesforsap15sp7_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slesforsap15sp7_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -439,7 +375,7 @@ module "slesforsap15sp7_minion" {
 }
 
 module "slesforsap160_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slesforsap160_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -456,7 +392,7 @@ module "slesforsap160_minion" {
 }
 
 module "sles161_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "sles161_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -473,7 +409,7 @@ module "sles161_minion" {
 }
 
 module "slesforsap161_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slesforsap161_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -490,7 +426,7 @@ module "slesforsap161_minion" {
 }
 
 module "alma8_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "alma8_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -506,7 +442,7 @@ module "alma8_minion" {
 }
 
 module "alma9_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "alma9_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -522,7 +458,7 @@ module "alma9_minion" {
 }
 
 module "alma10_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "alma10_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -538,7 +474,7 @@ module "alma10_minion" {
 }
 
 module "amazon2023_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "amazon2023_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -554,7 +490,7 @@ module "amazon2023_minion" {
 }
 
 module "centos7_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "centos7_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -570,7 +506,7 @@ module "centos7_minion" {
 }
 
 module "liberty9_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "liberty9_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -586,7 +522,7 @@ module "liberty9_minion" {
 }
 
 module "liberty10_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "liberty10_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -602,7 +538,7 @@ module "liberty10_minion" {
 }
 
 module "oracle9_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "oracle9_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -618,7 +554,7 @@ module "oracle9_minion" {
 }
 
 module "oracle10_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "oracle10_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -718,7 +654,7 @@ module "rhel10_minion" {
 }
 
 module "rocky8_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "rocky8_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -734,7 +670,7 @@ module "rocky8_minion" {
 }
 
 module "rocky9_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "rocky9_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -750,7 +686,7 @@ module "rocky9_minion" {
 }
 
 module "rocky10_minion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "rocky10_minion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -766,7 +702,7 @@ module "rocky10_minion" {
 }
 
 module "ubuntu2204_minion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "ubuntu2204_minion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -782,7 +718,7 @@ module "ubuntu2204_minion" {
 }
 
 module "ubuntu2404_minion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "ubuntu2404_minion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -798,7 +734,7 @@ module "ubuntu2404_minion" {
 }
 
 module "ubuntu2604_minion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "ubuntu2604_minion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -814,7 +750,7 @@ module "ubuntu2604_minion" {
 }
 
 module "debian13_minion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "debian13_minion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -831,7 +767,7 @@ module "debian13_minion" {
 }
 
 module "tumbleweed_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "tumbleweed_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -848,7 +784,7 @@ module "tumbleweed_minion" {
 }
 
 module "tumbleweed_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "tumbleweed_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -934,11 +870,11 @@ module "sles15sp5s390_minion" {
   image = "s15s5-minimal-2part-xfs"
 
   provider_settings = {
-    userid      = var.environment_configuration.sles15sp5s390_minion.userid
-    os_version  = "sles15.5"
-    mac         = var.environment_configuration.sles15sp5s390_minion.mac
-    ssh_user    = "sles"
-    vswitch     = "VSUMA"
+    userid     = var.environment_configuration.sles15sp5s390_minion.userid
+    os_version = "sles15.5"
+    mac        = var.environment_configuration.sles15sp5s390_minion.mac
+    ssh_user   = "sles"
+    vswitch    = "VSUMA"
   }
 
   use_os_released_updates = false
@@ -967,7 +903,7 @@ module "salt_migration_minion" {
 }
 
 module "slemicro53_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slemicro53_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -987,7 +923,7 @@ module "slemicro53_minion" {
 }
 
 module "slemicro54_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slemicro54_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1007,7 +943,7 @@ module "slemicro54_minion" {
 }
 
 module "slemicro55_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slemicro55_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1024,7 +960,7 @@ module "slemicro55_minion" {
 }
 
 module "slmicro60_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slmicro60_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1042,7 +978,7 @@ module "slmicro60_minion" {
 }
 
 module "slmicro61_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slmicro61_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1060,7 +996,7 @@ module "slmicro61_minion" {
 }
 
 module "slmicro62_minion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../minion"
   count              = lookup(var.environment_configuration, "slmicro62_minion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1078,7 +1014,7 @@ module "slmicro62_minion" {
 }
 
 module "sles12sp5_sshminion" {
-  providers = { libvirt = libvirt.host_old_sle }
+  providers          = { libvirt = libvirt.host_old_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles12sp5_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_old_sle
@@ -1095,7 +1031,7 @@ module "sles12sp5_sshminion" {
 }
 
 module "sles15sp4_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles15sp4_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1110,7 +1046,7 @@ module "sles15sp4_sshminion" {
 }
 
 module "sles15sp5_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles15sp5_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1125,7 +1061,7 @@ module "sles15sp5_sshminion" {
 }
 
 module "sles15sp6_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles15sp6_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1141,7 +1077,7 @@ module "sles15sp6_sshminion" {
 }
 
 module "sles15sp7_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles15sp7_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1156,7 +1092,7 @@ module "sles15sp7_sshminion" {
 }
 
 module "sles160_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles160_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1171,7 +1107,7 @@ module "sles160_sshminion" {
 }
 
 module "sles161_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "sles161_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1186,7 +1122,7 @@ module "sles161_sshminion" {
 }
 
 module "alma8_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "alma8_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1201,7 +1137,7 @@ module "alma8_sshminion" {
 }
 
 module "alma9_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "alma9_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1216,7 +1152,7 @@ module "alma9_sshminion" {
 }
 
 module "alma10_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "alma10_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1231,7 +1167,7 @@ module "alma10_sshminion" {
 }
 
 module "amazon2023_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "amazon2023_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1246,7 +1182,7 @@ module "amazon2023_sshminion" {
 }
 
 module "centos7_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "centos7_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1262,7 +1198,7 @@ module "centos7_sshminion" {
 
 
 module "liberty9_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "liberty9_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1277,7 +1213,7 @@ module "liberty9_sshminion" {
 }
 
 module "liberty10_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "liberty10_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1292,7 +1228,7 @@ module "liberty10_sshminion" {
 }
 
 module "oracle9_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "oracle9_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1307,7 +1243,7 @@ module "oracle9_sshminion" {
 }
 
 module "oracle10_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "oracle10_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1406,7 +1342,7 @@ module "rhel10_sshminion" {
 }
 
 module "rocky8_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "rocky8_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1422,7 +1358,7 @@ module "rocky8_sshminion" {
 }
 
 module "rocky9_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "rocky9_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1437,7 +1373,7 @@ module "rocky9_sshminion" {
 }
 
 module "rocky10_sshminion" {
-  providers = { libvirt = libvirt.host_rhlike }
+  providers          = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "rocky10_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_rhlike
@@ -1452,7 +1388,7 @@ module "rocky10_sshminion" {
 }
 
 module "ubuntu2204_sshminion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "ubuntu2204_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -1467,7 +1403,7 @@ module "ubuntu2204_sshminion" {
 }
 
 module "ubuntu2404_sshminion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "ubuntu2404_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -1482,7 +1418,7 @@ module "ubuntu2404_sshminion" {
 }
 
 module "ubuntu2604_sshminion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "ubuntu2604_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -1497,7 +1433,7 @@ module "ubuntu2604_sshminion" {
 }
 
 module "debian13_sshminion" {
-  providers = { libvirt = libvirt.host_deblike }
+  providers          = { libvirt = libvirt.host_deblike }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "debian13_sshminion", null) != null ? 1 : 0
   base_configuration = local.host_deblike
@@ -1580,11 +1516,11 @@ module "sles15sp5s390_sshminion" {
   image = "s15s5-minimal-2part-xfs"
 
   provider_settings = {
-    userid      = var.environment_configuration.sles15sp5s390_sshminion.userid
-    os_version  = "sles15.5"
-    mac         = var.environment_configuration.sles15sp5s390_sshminion.mac
-    ssh_user    = "sles"
-    vswitch     = "VSUMA"
+    userid     = var.environment_configuration.sles15sp5s390_sshminion.userid
+    os_version = "sles15.5"
+    mac        = var.environment_configuration.sles15sp5s390_sshminion.mac
+    ssh_user   = "sles"
+    vswitch    = "VSUMA"
   }
 
   use_os_released_updates = false
@@ -1686,7 +1622,7 @@ module "sles15sp5s390_sshminion" {
 //}
 
 module "slmicro62_sshminion" {
-  providers = { libvirt = libvirt.host_new_sle }
+  providers          = { libvirt = libvirt.host_new_sle }
   source             = "../sshminion"
   count              = lookup(var.environment_configuration, "slmicro62_sshminion", null) != null ? 1 : 0
   base_configuration = local.base_new_sle
@@ -1698,12 +1634,12 @@ module "slmicro62_sshminion" {
   }, try({ vcpu = var.environment_configuration.slmicro62_sshminion.vcpu }, {}))
   use_os_released_updates = false
 
-  ssh_key_path            = var.controller_public_ssh_key_path
-  gpg_keys                = ["default/gpg_keys/suse_staging.key"]
+  ssh_key_path = var.controller_public_ssh_key_path
+  gpg_keys     = ["default/gpg_keys/suse_staging.key"]
 }
 
 module "sles15sp6_buildhost" {
-  providers = { libvirt = libvirt.host_retail }
+  providers          = { libvirt = libvirt.host_retail }
   source             = "../build_host"
   count              = lookup(var.environment_configuration, "sles15sp6_buildhost", null) != null ? 1 : 0
   base_configuration = local.base_retail
@@ -1720,7 +1656,7 @@ module "sles15sp6_buildhost" {
 }
 
 module "sles15sp7_buildhost" {
-  providers = { libvirt = libvirt.host_retail }
+  providers          = { libvirt = libvirt.host_retail }
   source             = "../build_host"
   count              = lookup(var.environment_configuration, "sles15sp7_buildhost", null) != null ? 1 : 0
   base_configuration = local.base_retail
@@ -1737,7 +1673,7 @@ module "sles15sp7_buildhost" {
 }
 
 module "sles15sp6_terminal" {
-  providers = { libvirt = libvirt.host_retail }
+  providers          = { libvirt = libvirt.host_retail }
   source             = "../pxe_boot"
   count              = lookup(var.environment_configuration, "sles15sp6_buildhost", null) != null ? 1 : 0
   base_configuration = local.base_retail
@@ -1754,7 +1690,7 @@ module "sles15sp6_terminal" {
 }
 
 module "sles15sp7_terminal" {
-  providers = { libvirt = libvirt.host_retail }
+  providers          = { libvirt = libvirt.host_retail }
   source             = "../pxe_boot"
   count              = lookup(var.environment_configuration, "sles15sp7_buildhost", null) != null ? 1 : 0
   base_configuration = local.base_retail
@@ -1772,16 +1708,16 @@ module "sles15sp7_terminal" {
 
 module "dhcp_dns" {
   providers = { libvirt = libvirt.host_retail }
-  source             = "../dhcp_dns"
+  source    = "../dhcp_dns"
   count = (
-  length(module.proxy_containerized) > 0 &&
-  try(var.base_configurations.base_core["additional_network"], null) != null
+    contains(keys(module.proxies), "proxy_containerized") &&
+    try(var.base_configurations.base_core["additional_network"], null) != null
   ) ? 1 : 0
   base_configuration = local.base_retail
   name               = "dhcp-dns"
   image              = "opensuse160o"
   private_hosts = concat(
-    module.proxy_containerized[*].configuration,
+    [for key, m in module.proxies : m.configuration if key == "proxy_containerized"],
     module.sles15sp6_terminal[*].configuration,
     module.sles15sp7_terminal[*].configuration
   )
@@ -1799,7 +1735,7 @@ module "monitoring_server" {
   count              = lookup(var.environment_configuration, "monitoring_server", null) != null ? 1 : 0
   base_configuration = local.base_retail
   name               = var.environment_configuration.monitoring_server.name
-  image = lookup(var.environment_configuration.monitoring_server, "image", "sles15sp7o")
+  image              = lookup(var.environment_configuration.monitoring_server, "image", "sles15sp7o")
   provider_settings = merge({
     mac    = var.environment_configuration.monitoring_server.mac
     memory = try(var.environment_configuration.monitoring_server.memory, 2048)
@@ -1840,14 +1776,20 @@ module "controller" {
   auth_registry_username   = try(var.environment_configuration.controller.auth_registry_username, null)
   auth_registry_password   = try(var.environment_configuration.controller.auth_registry_password, null)
 
-  server_configuration  = local.early_server_configuration
-  proxy_configuration   = local.early_proxy_configuration
+  # Kubernetes (RKE2) servers: the testsuite needs kubectl/helm and the PV flags (null = not exported)
+  install_kubectl_helm                      = local.has_kubernetes_server
+  local_path_provisioner_default_class      = try(var.environment_configuration.server_containerized.local_path_provisioner_default_class, true)
+  kubernetes_create_static_var_spacewalk_pv = local.has_kubernetes_server ? try(var.environment_configuration.server_containerized.kubernetes_create_static_var_spacewalk_pv, true) : null
+  kubernetes_create_static_var_pgsql_pv     = local.has_kubernetes_server ? try(var.environment_configuration.server_containerized.kubernetes_create_static_var_pgsql_pv, true) : null
 
-  server2_configuration = try(module.server2_containerized[0].early_configuration, local.empty_server_proxy_config)
-  server3_configuration = try(module.server3_containerized[0].early_configuration, local.empty_server_proxy_config)
-  server4_configuration = try(module.server4_containerized[0].early_configuration, local.empty_server_proxy_config)
-  proxy2_configuration  = try(module.proxy2_containerized[0].early_configuration, local.empty_server_proxy_config)
-  proxy3_configuration  = try(module.proxy3_containerized[0].early_configuration, local.empty_server_proxy_config)
+  server_configuration = local.early_server_configuration
+  proxy_configuration  = local.early_proxy_configuration
+
+  server2_configuration = try(module.servers["server2_containerized"].early_configuration, local.empty_server_proxy_config)
+  server3_configuration = try(module.servers["server3_containerized"].early_configuration, local.empty_server_proxy_config)
+  server4_configuration = try(module.servers["server4_containerized"].early_configuration, local.empty_server_proxy_config)
+  proxy2_configuration  = try(module.proxies["proxy2_containerized"].early_configuration, local.empty_server_proxy_config)
+  proxy3_configuration  = try(module.proxies["proxy3_containerized"].early_configuration, local.empty_server_proxy_config)
 
   sles12sp5_minion_configuration    = try(module.sles12sp5_minion[0].early_configuration, local.empty_minion_config)
   sles12sp5_sshminion_configuration = try(module.sles12sp5_sshminion[0].early_configuration, local.empty_minion_config)
@@ -1861,17 +1803,17 @@ module "controller" {
   sles15sp6_minion_configuration    = try(module.sles15sp6_minion[0].early_configuration, local.empty_minion_config)
   sles15sp6_sshminion_configuration = try(module.sles15sp6_sshminion[0].early_configuration, local.empty_minion_config)
 
-  sles15sp7_minion_configuration    = try(module.sles15sp7_minion[0].early_configuration, local.empty_minion_config)
-  sles15sp7_sshminion_configuration = try(module.sles15sp7_sshminion[0].early_configuration, local.empty_minion_config)
-  sles160_minion_configuration      = try(module.sles160_minion[0].early_configuration, local.empty_minion_config)
-  sles160_sshminion_configuration   = try(module.sles160_sshminion[0].early_configuration, local.empty_minion_config)
+  sles15sp7_minion_configuration       = try(module.sles15sp7_minion[0].early_configuration, local.empty_minion_config)
+  sles15sp7_sshminion_configuration    = try(module.sles15sp7_sshminion[0].early_configuration, local.empty_minion_config)
+  sles160_minion_configuration         = try(module.sles160_minion[0].early_configuration, local.empty_minion_config)
+  sles160_sshminion_configuration      = try(module.sles160_sshminion[0].early_configuration, local.empty_minion_config)
   slesforsap15sp5_minion_configuration = try(module.slesforsap15sp5_minion[0].early_configuration, local.empty_minion_config)
   slesforsap15sp6_minion_configuration = try(module.slesforsap15sp6_minion[0].early_configuration, local.empty_minion_config)
   slesforsap15sp7_minion_configuration = try(module.slesforsap15sp7_minion[0].early_configuration, local.empty_minion_config)
-  slesforsap160_minion_configuration = try(module.slesforsap160_minion[0].early_configuration, local.empty_minion_config)
-  sles161_minion_configuration      = try(module.sles161_minion[0].early_configuration, local.empty_minion_config)
-  slesforsap161_minion_configuration = try(module.slesforsap161_minion[0].early_configuration, local.empty_minion_config)
-  sles161_sshminion_configuration   = try(module.sles161_sshminion[0].early_configuration, local.empty_minion_config)
+  slesforsap160_minion_configuration   = try(module.slesforsap160_minion[0].early_configuration, local.empty_minion_config)
+  sles161_minion_configuration         = try(module.sles161_minion[0].early_configuration, local.empty_minion_config)
+  slesforsap161_minion_configuration   = try(module.slesforsap161_minion[0].early_configuration, local.empty_minion_config)
+  sles161_sshminion_configuration      = try(module.sles161_sshminion[0].early_configuration, local.empty_minion_config)
 
 
   alma8_minion_configuration     = try(module.alma8_minion[0].early_configuration, local.empty_minion_config)
@@ -1938,12 +1880,12 @@ module "controller" {
 
   salt_migration_minion_configuration = try(module.salt_migration_minion[0].early_configuration, local.empty_minion_config)
 
-  slemicro53_minion_configuration  = try(module.slemicro53_minion[0].early_configuration, local.empty_minion_config)
-  slemicro54_minion_configuration  = try(module.slemicro54_minion[0].early_configuration, local.empty_minion_config)
-  slemicro55_minion_configuration  = try(module.slemicro55_minion[0].early_configuration, local.empty_minion_config)
-  slmicro60_minion_configuration   = try(module.slmicro60_minion[0].early_configuration, local.empty_minion_config)
-  slmicro61_minion_configuration   = try(module.slmicro61_minion[0].early_configuration, local.empty_minion_config)
-  slmicro62_minion_configuration   = try(module.slmicro62_minion[0].early_configuration, local.empty_minion_config)
+  slemicro53_minion_configuration   = try(module.slemicro53_minion[0].early_configuration, local.empty_minion_config)
+  slemicro54_minion_configuration   = try(module.slemicro54_minion[0].early_configuration, local.empty_minion_config)
+  slemicro55_minion_configuration   = try(module.slemicro55_minion[0].early_configuration, local.empty_minion_config)
+  slmicro60_minion_configuration    = try(module.slmicro60_minion[0].early_configuration, local.empty_minion_config)
+  slmicro61_minion_configuration    = try(module.slmicro61_minion[0].early_configuration, local.empty_minion_config)
+  slmicro62_minion_configuration    = try(module.slmicro62_minion[0].early_configuration, local.empty_minion_config)
   slmicro62_sshminion_configuration = try(module.slmicro62_sshminion[0].early_configuration, local.empty_minion_config)
 
   sles15sp6_buildhost_configuration = try(module.sles15sp6_buildhost[0].early_configuration, local.empty_minion_config)
@@ -1957,7 +1899,7 @@ module "controller" {
 
 output "configuration" {
   value = {
-    controller            = module.controller.configuration
-    server_configuration  = local.server_configuration
+    controller           = module.controller.configuration
+    server_configuration = local.server_configuration
   }
 }
