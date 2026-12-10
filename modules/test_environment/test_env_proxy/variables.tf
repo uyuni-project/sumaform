@@ -58,3 +58,7 @@ variable "runtime" {
   type        = string
   default     = "podman"
 }
+
+variable "server_configuration" {
+  description = "use module.<SERVER_NAME>.configuration: the server the proxy registers to (hostname, username, password)"
+}
