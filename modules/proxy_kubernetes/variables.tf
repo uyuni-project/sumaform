@@ -21,6 +21,7 @@ variable "runtime" {
 variable "container_registry" {
   description = "Where to find the proxy container images. Uses the released ones per default."
   default = ""
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "httpd_container_image" {
@@ -51,46 +52,60 @@ variable "tftpd_container_image" {
 variable "container_tag" {
   description = "The container image tag to use."
   default = ""
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "helm_chart_url" {
   description = "URL of the helm chart to use. Uses the released one by default."
   default = "oci://registry.suse.de/devel/galaxy/manager/head/charts/suse/multi-linux-manager/5.2"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "helm_chart_name" {
   description = "Name of the helm chart to use. Uses the released one by default."
   default = "proxy-helm"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "proxy_namespace" {
   description = "Kubernetes namespace for the proxy installation."
   type        = string
+  default     = "uyuni"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "proxy_name" {
   description = "Name exported for the Kubernetes proxy."
   type        = string
+  default     = "uyuni-proxy"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "rke2_version" {
   description = "RKE2 version to install."
   type        = string
+  default     = "v1.35.4+rke2r1"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "cert_manager_version" {
   description = "cert-manager version to install."
   type        = string
+  default     = "v1.19.2"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "cert_manager_namespace" {
   description = "Kubernetes namespace for cert-manager."
   type        = string
+  default     = "cert-manager"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "use_devel_oci" {
   description = "Name of the helm chart to use. Uses the released one by default."
   default = false
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "server_configuration" {
@@ -158,6 +173,7 @@ variable "kubernetes_storage_backend" {
     condition     = contains(["local-path", "external"], var.kubernetes_storage_backend)
     error_message = "kubernetes_storage_backend must be one of: local-path, external."
   }
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "kubernetes_storage_class" {
@@ -169,16 +185,19 @@ variable "kubernetes_storage_class" {
 variable "local_path_provisioner_path" {
   description = "Host path used by Rancher's local-path provisioner for dynamically provisioned volumes."
   default     = "/opt/local-path-provisioner"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "local_path_provisioner_default_class" {
   description = "true to mark the local-path StorageClass as the cluster default when it is installed."
   default     = true
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "local_path_provisioner_reclaim_policy" {
   description = "Reclaim policy for the local-path StorageClass."
   default     = "Delete"
+  nullable    = false   # null (e.g. from test_environment) means the default
 }
 
 variable "image" {
