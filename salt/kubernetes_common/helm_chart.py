@@ -46,9 +46,9 @@ class HelmChart:
         print(f"OCI: params:{oci_params}")
 
         if "dependencies" in self.local_data and len(self.local_data["dependencies"]) > 0:
-            # We map appVersion from OCI to the dependency version, 
-            # and the OCI version to the local chart version.
-            self.local_data["dependencies"][0]["version"] = oci_params.get("appVersion")
+            # The dependency constraint must match the chart version published in the registry;
+            # appVersion can have four components (5.2.2.1), which helm rejects as a constraint.
+            self.local_data["dependencies"][0]["version"] = oci_params.get("version")
             self.local_data["version"] = oci_params.get("version")
             
             with open(self.oci_chart_file, 'w') as f:
