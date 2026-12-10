@@ -192,7 +192,7 @@ zypper ar --no-gpgcheck http://${ use_mirror_images ? mirror : "dist.suse.de" }/
 %{ endif } # end of image == "opensuse161ppco" block
 
 # Add additional repository for host only if server or proxy
-%{ if container_server || container_proxy }
+%{ if container_server || container_proxy || server_kubernetes || proxy_kubernetes }
   for i in ${additional_repos}; do
     name=$(echo $i | cut -d= -f1)
     url=$(echo $i | cut -d= -f2)

@@ -52,6 +52,8 @@ module "kubernetes" {
   cert_manager_version   = try(var.settings.cert_manager_version, null)
   cert_manager_namespace = try(var.settings.cert_manager_namespace, null)
   use_devel_oci          = try(var.settings.use_devel_oci, null)
+
+  server_configuration = var.server_configuration
 }
 
 output "configuration" {
