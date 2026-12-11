@@ -59,6 +59,14 @@ systemctl restart sshd.service
 PACKAGES=""
 
 %{ if install_salt_bundle }
+# 5.2 ships on a SLES host
+%{ if strcontains(product_version, "5.2") }
+TOOLS_REPO="http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE15-Uyuni-Client-Tools/SLE_15/"
+%{ else }
+TOOLS_REPO="http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLMicro6-Uyuni-Client-Tools/SL-Micro6/"
+%{ endif }
+zypper --non-interactive addrepo -G -e "$TOOLS_REPO" temp_tools_pool_repo
+zypper --non-interactive ref temp_tools_pool_repo
 PACKAGES="$PACKAGES venv-salt-minion"
 %{ else }
 PACKAGES="$PACKAGES salt-minion"
@@ -69,6 +77,10 @@ PACKAGES="$PACKAGES salt-minion"
 zypper in --allow-vendor-change --no-confirm $PACKAGES
 %{ else }
 transactional-update --non-interactive --continue pkg in $PACKAGES
+%{ endif }
+
+%{ if install_salt_bundle }
++zypper --non-interactive removerepo temp_tools_pool_repo
 %{ endif }
 
 # Leave a marker
