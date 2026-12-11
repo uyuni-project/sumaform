@@ -537,6 +537,22 @@ module "alma10_minion" {
   ssh_key_path            = var.controller_public_ssh_key_path
 }
 
+module "openeuler2403_minion" {
+  providers = { libvirt = libvirt.host_rhlike }
+  source             = "../minion"
+  count              = lookup(var.environment_configuration, "openeuler2403_minion", null) != null ? 1 : 0
+  base_configuration = local.host_rhlike
+  name               = var.environment_configuration.openeuler2403_minion.name
+  image              = "openeuler2403o"
+  provider_settings = merge({
+    mac    = var.environment_configuration.openeuler2403_minion.mac
+    memory = try(var.environment_configuration.openeuler2403_minion.memory, var.minion_memory)
+  }, try({ vcpu = var.environment_configuration.openeuler2403_minion.vcpu }, {}))
+  auto_connect_to_master  = false
+  use_os_released_updates = false
+  ssh_key_path            = var.controller_public_ssh_key_path
+}
+
 module "amazon2023_minion" {
   providers = { libvirt = libvirt.host_rhlike }
   source             = "../minion"
@@ -1230,6 +1246,21 @@ module "alma10_sshminion" {
   ssh_key_path            = var.controller_public_ssh_key_path
 }
 
+module "openeuler2403_sshminion" {
+  providers = { libvirt = libvirt.host_rhlike }
+  source             = "../sshminion"
+  count              = lookup(var.environment_configuration, "openeuler2403_sshminion", null) != null ? 1 : 0
+  base_configuration = local.host_rhlike
+  name               = var.environment_configuration.openeuler2403_sshminion.name
+  image              = "openeuler2403o"
+  provider_settings = merge({
+    mac    = var.environment_configuration.openeuler2403_sshminion.mac
+    memory = try(var.environment_configuration.openeuler2403_sshminion.memory, var.minion_memory)
+  }, try({ vcpu = var.environment_configuration.openeuler2403_sshminion.vcpu }, {}))
+  use_os_released_updates = false
+  ssh_key_path            = var.controller_public_ssh_key_path
+}
+
 module "amazon2023_sshminion" {
   providers = { libvirt = libvirt.host_rhlike }
   source             = "../sshminion"
@@ -1880,6 +1911,8 @@ module "controller" {
   alma9_sshminion_configuration  = try(module.alma9_sshminion[0].early_configuration, local.empty_minion_config)
   alma10_minion_configuration    = try(module.alma10_minion[0].early_configuration, local.empty_minion_config)
   alma10_sshminion_configuration = try(module.alma10_sshminion[0].early_configuration, local.empty_minion_config)
+  openeuler2403_minion_configuration    = try(module.openeuler2403_minion[0].early_configuration, local.empty_minion_config)
+  openeuler2403_sshminion_configuration = try(module.openeuler2403_sshminion[0].early_configuration, local.empty_minion_config)
 
   amazon2023_minion_configuration    = try(module.amazon2023_minion[0].early_configuration, local.empty_minion_config)
   amazon2023_sshminion_configuration = try(module.amazon2023_sshminion[0].early_configuration, local.empty_minion_config)
