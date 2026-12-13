@@ -1778,6 +1778,7 @@ module "controller" {
 
   # Kubernetes (RKE2) servers: the testsuite needs kubectl/helm and the PV flags (null = not exported)
   install_kubectl_helm                      = local.has_kubernetes_server
+  install_uyuni_via_testsuite               = local.has_kubernetes_server
   local_path_provisioner_default_class      = try(var.environment_configuration.server_containerized.local_path_provisioner_default_class, true)
   kubernetes_create_static_var_spacewalk_pv = local.has_kubernetes_server ? try(var.environment_configuration.server_containerized.kubernetes_create_static_var_spacewalk_pv, true) : null
   kubernetes_create_static_var_pgsql_pv     = local.has_kubernetes_server ? try(var.environment_configuration.server_containerized.kubernetes_create_static_var_pgsql_pv, true) : null
