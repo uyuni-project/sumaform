@@ -39,8 +39,21 @@ runcmd:
 
 %{ endif ~}
 
-%{ if image == "sles15sp5-paygo" || image == "sles12sp5-paygo" || image == "slesforsap15sp5-paygo" || image == "sles15sp6-paygo" || image == "sles15sp7-paygo" ~}
-packages: ["venv-salt-minion"]
+%{ if image == "sles15sp5-paygo" || image == "slesforsap15sp5-paygo" || image == "sles15sp6-paygo" || image == "sles15sp7-paygo" ~}
+runcmd:
+  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE15-Uyuni-Client-Tools/SLE_15/ temp_tools_pool_repo
+  - zypper ref
+  - zypper in --allow-vendor-change --no-confirm venv-salt-minion
+  - zypper removerepo temp_tools_pool_repo
+
+%{ endif ~}
+
+%{ if image == "sles12sp5-paygo" ~}
+runcmd:
+  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE12-Uyuni-Client-Tools/SLE_12/ temp_tools_pool_repo
+  - zypper ref
+  - zypper in --allow-vendor-change --no-confirm venv-salt-minion
+  - zypper removerepo temp_tools_pool_repo
 
 %{ endif ~}
 
