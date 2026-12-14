@@ -46,9 +46,16 @@ class HelmChart:
         print(f"OCI: params:{oci_params}")
 
         if "dependencies" in self.local_data and len(self.local_data["dependencies"]) > 0:
-            # We map appVersion from OCI to the dependency version, 
-            # and the OCI version to the local chart version.
-            self.local_data["dependencies"][0]["version"] = oci_params.get("appVersion")
+            # Neither version (5.2.13) nor appVersion (5.2.2.1) matches the registry tag (5.2.2_1),
+            # so use a range on major.minor and let helm pick the tag. "-0" also matches pre-releases (--devel).
+            version = str(oci_params.get("version", ""))
+            parts = version.split(".")
+            if len(parts) < 2:
+                print(f"Error: cannot build a dependency range from OCI chart version {version!r}")
+                sys.exit(1)
+            major, minor = parts[:2]
+            suffix = "-0" if self.devel else ""
+            self.local_data["dependencies"][0]["version"] = f"~{major}.{minor}.0{suffix}"
             self.local_data["version"] = oci_params.get("version")
             
             with open(self.oci_chart_file, 'w') as f:
