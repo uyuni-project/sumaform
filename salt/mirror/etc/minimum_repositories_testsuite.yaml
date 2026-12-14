@@ -43,6 +43,9 @@ http:
   - url:  http://downloadcontent.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE15-Uyuni-Client-Tools/SLE_15/
     archs: [x86_64]
 
+  - url:  http://downloadcontent.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/EL9-Uyuni-Client-Tools/EL_9/
+    archs: [x86_64]
+
   - url:  http://dist.suse.de/ibs/SUSE/Updates/RES/7-CLIENT-TOOLS/x86_64/update/
     archs: [x86_64]
 
