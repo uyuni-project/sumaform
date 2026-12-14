@@ -1776,8 +1776,8 @@ module "controller" {
   auth_registry_username   = try(var.environment_configuration.controller.auth_registry_username, null)
   auth_registry_password   = try(var.environment_configuration.controller.auth_registry_password, null)
 
-  # Kubernetes (RKE2) servers: the testsuite needs kubectl/helm and the PV flags (null = not exported)
-  install_kubectl_helm                      = local.has_kubernetes_server
+  # Kubernetes (RKE2) servers: the testsuite reaches kubectl/helm over ssh on the server, so the controller does not need them by default
+  install_kubectl_helm                      = try(var.environment_configuration.controller.install_kubectl_helm, false)
   install_uyuni_via_testsuite               = local.has_kubernetes_server
   local_path_provisioner_default_class      = try(var.environment_configuration.server_containerized.local_path_provisioner_default_class, true)
   kubernetes_create_static_var_spacewalk_pv = local.has_kubernetes_server ? try(var.environment_configuration.server_containerized.kubernetes_create_static_var_spacewalk_pv, true) : null
