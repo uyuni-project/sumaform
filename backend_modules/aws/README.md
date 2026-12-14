@@ -83,7 +83,8 @@ Supported values:
 - RHEL-like and Ubuntu:
   `rocky8`, `rocky10`, `rhel8`, `rhel9`, `ubuntu2204`, `ubuntu2404`
 - Multi-Linux Manager marketplace images:
-  `smlm-server-51-x86_64-ltd-paygo`, `smlm-server-51-arm64-ltd-paygo`, `smlm-proxy-51-x86_64-byos`, `smlm-proxy-51-arm64-byos`
+  `smlm-server-51-x86_64-ltd-paygo`, `smlm-server-51-arm64-ltd-paygo`, `smlm-proxy-51-x86_64-byos`, `smlm-proxy-51-arm64-byos`,
+  `smlm-server-52-x86_64-ltd-paygo`, `smlm-server-52-arm64-ltd-paygo`, `smlm-proxy-52-x86_64-byos`, `smlm-proxy-52-arm64-byos`
 
 Caveats:
 

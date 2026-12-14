@@ -261,6 +261,58 @@ data "aws_ami" "smlm-server-51-arm64-ltd-paygo" {
   }
 }
 
+data "aws_ami" "smlm-server-52-x86_64-ltd-paygo" {
+  most_recent = true
+  name_regex  = "^suse-multi-linux-manager-server-5-2-v[0-9].*(ltd).*$"
+  owners      = ["679593333241"]
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+
+  filter {
+    name   = "root-device-type"
+    values = ["ebs"]
+  }
+
+  filter {
+    name   = "product-code"
+    values = ["40gdeootsbqnh6dbozwnllz0f"]
+  }
+}
+
+data "aws_ami" "smlm-server-52-arm64-ltd-paygo" {
+  most_recent = true
+  name_regex  = "^suse-multi-linux-manager-server-5-2-v[0-9].*(ltd).*$"
+  owners      = ["679593333241"]
+
+  filter {
+    name   = "architecture"
+    values = ["arm64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+
+  filter {
+    name   = "root-device-type"
+    values = ["ebs"]
+  }
+
+  filter {
+    name   = "product-code"
+    values = ["3hkmwz0i0khwnpe74hzccy64e"]
+  }
+}
+
 data "aws_ami" "smlm-proxy-51-arm64-byos" {
   most_recent = true
   name_regex  = "^suse-multi-linux-manager-proxy-5-1-byos-v"
