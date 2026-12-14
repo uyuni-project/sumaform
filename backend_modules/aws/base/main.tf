@@ -78,6 +78,8 @@ locals {
       slesforsap15sp5-paygo           = { ami = data.aws_ami.slesforsap15sp5-paygo.image_id },
       smlm-server-51-x86_64-ltd-paygo = { ami = data.aws_ami.smlm-server-51-x86_64-ltd-paygo.image_id },
       smlm-server-51-arm64-ltd-paygo  = { ami = data.aws_ami.smlm-server-51-arm64-ltd-paygo.image_id },
+      smlm-server-52-x86_64-ltd-paygo = { ami = data.aws_ami.smlm-server-52-x86_64-ltd-paygo.image_id },
+      smlm-server-52-arm64-ltd-paygo  = { ami = data.aws_ami.smlm-server-52-arm64-ltd-paygo.image_id },
       smlm-proxy-51-x86_64-byos       = { ami = data.aws_ami.smlm-proxy-51-x86_64-byos.image_id },
       smlm-proxy-51-arm64-byos        = { ami = data.aws_ami.smlm-proxy-51-arm64-byos.image_id },
       smlm-proxy-52-x86_64-byos       = { ami = data.aws_ami.smlm-proxy-52-x86_64-byos.image_id },
