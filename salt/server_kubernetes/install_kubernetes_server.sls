@@ -190,6 +190,7 @@ copy_value_yaml_file:
         {% else %}
         container_registry: {{ grains.get("container_registry")}}
         {% endif %}
+        container_tag: "{{ grains.get("container_tag") | default('latest', true) }}"
         deploy_coco_attestation: {{ grains.get("deploy_coco_attestation") }}
         coco_container_image: {{ grains.get("coco_container_image") }}
         coco_container_tag: {{ grains.get("coco_container_tag") }}

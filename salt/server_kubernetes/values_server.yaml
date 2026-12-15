@@ -45,7 +45,7 @@ certManagerNamespace: {{ cert_manager_namespace }}
 server-helm: 
   repository: {{ container_registry }}
   pullPolicy: "Always"
-  tag: "latest"
+  tag: "{{ container_tag }}"
   timezone: {{ grains.get('timezone', 'Europe/Berlin') }}
   # Expose the ReportDB as a NodePort: a Traefik IngressRouteTCP would hide the client IP
   # from PostgreSQL and break the pg_hba.conf rules (bsc#1270038)
