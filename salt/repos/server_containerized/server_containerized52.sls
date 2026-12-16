@@ -45,6 +45,12 @@ containers_updates_repo:
     - refresh: True
     - gpgkey: http://{{ grains.get("mirror") | default("dist.suse.de/ibs", true) }}/SUSE/Updates/SLE-Module-Containers/15-SP7/{{ grains.get("cpuarch") }}/update/repodata/repomd.xml.key
 
+# venv-salt-minion: client tools are skipped on server roles and the server repos do not ship it
+server_tools_update_repo:
+  pkgrepo.managed:
+    - baseurl: http://{{ grains.get("mirror") | default("dist.suse.de/ibs", true) }}/SUSE/Updates/MultiLinuxManagerTools/SLE-15/{{ grains.get("cpuarch") }}/update/
+    - refresh: True
+
 {% if '5.2-released' in grains['product_version'] %}
 container_utils_pool_repo:
   pkgrepo.managed:
