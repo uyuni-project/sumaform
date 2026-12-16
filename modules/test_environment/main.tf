@@ -126,6 +126,7 @@ module "base_s390" {
 }
 
 # server, server2, server3 and server4 (hub) are the same module: the key of environment_configuration names the instance
+# The main server always sets the mirror grain: an empty server_mounted_mirror falls back to the location mirror
 module "servers" {
   for_each = { for key in local.server_keys : key => var.environment_configuration[key] if lookup(var.environment_configuration, key, null) != null }
 
@@ -145,7 +146,7 @@ module "servers" {
   disable_auto_bootstrap    = try(each.value.disable_auto_bootstrap, var.server_containerized_disable_auto_bootstrap)
   disable_auto_channel_sync = try(each.value.disable_auto_channel_sync, var.server_containerized_disable_auto_channel_sync)
   use_os_released_updates   = try(each.value.use_os_released_updates, var.server_containerized_use_os_released_updates)
-  use_mirror                = try(each.value.use_mirror, local.server_mounted_mirror != null)
+  use_mirror                = try(each.value.use_mirror, each.key == "server_containerized" || local.server_mounted_mirror != null)
   mirror                    = local.server_mounted_mirror
   mirror_nfs_server         = try(each.value.mirror_nfs_server, local.mirror_nfs_server)
   container_registry        = var.server_container_registry
