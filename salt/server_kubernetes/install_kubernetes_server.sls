@@ -25,6 +25,9 @@
 {% set server_fqdn = (grains.get('kubernetes_server_fqdn') or grains.get('server')) if is_external_cluster else grains.get('fqdn') %}
 {% set var_spacewalk_pv_file = "/root/volume-configuration-var-spacewalk.yml" %}
 {% set var_pgsql_pv_file = "/root/volume-configuration-var-pgsql.yml" %}
+{# kubernetes_scoped_install: the admin applies the cluster-level objects (server-cluster chart); in-cluster only #}
+{% set scoped_install = grains.get('kubernetes_scoped_install') == true and not is_external_cluster %}
+{% set cluster_chart_path = helm_chart_directory ~ "/cluster-prerequisites" %}
 {% set local_path = true if grains.get('kubernetes_storage_backend') == 'local-path' or grains.get('local_path_provisioner_default_class') == true else false %}
 {% if grains.get('kubernetes_create_static_var_spacewalk_pv') == true and local_path == true %}
 {% set create_spacewalk_pv = true %}
@@ -60,6 +63,9 @@ variables_server_kubernetes:
         {% if create_pgsql_pv %}
         export PGSQL_PV_FILE={{ var_pgsql_pv_file }}
         {% endif %}
+        {%- if scoped_install %}
+        export CLUSTER_PREREQUISITES_PATH={{ cluster_chart_path }}
+        {%- endif %}
     - makedirs: True
 
 authorized_keys_buildhost_kube:
@@ -185,6 +191,10 @@ copy_value_yaml_file:
         pass_reportdb: admin
         fqdn: {{ server_fqdn }}
         cert_manager_namespace: {{ cert_manager_namespace }}
+        {% if scoped_install %}
+        server_namespace: {{ server_namespace }}
+        scoped_install: true
+        {% endif %}
         {% if is_external_cluster %}
         container_registry: "{{ grains.get("container_registry") | default('', true) }}"
         {% else %}
@@ -218,6 +228,15 @@ copy_chart_yaml_file:
     - context:
         oci_name: {{ helm_chart_name }}
         oci_repository: {{ helm_chart_url }}
+
+{% if scoped_install %}
+copy_cluster_prerequisites_chart:
+  file.recurse:
+    - name: {{ cluster_chart_path }}
+    - source: salt://server_kubernetes/server-cluster
+    - user: root
+    - group: root
+{% endif %}
 
 {% if not is_external_cluster %}
 copy_manifest_uyuni_ingress:

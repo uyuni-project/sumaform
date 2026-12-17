@@ -118,6 +118,7 @@ module "server_kubernetes" {
     kubernetes_create_static_var_pgsql_pv     = var.kubernetes_create_static_var_pgsql_pv
     kubernetes_var_spacewalk_host_path        = var.kubernetes_var_spacewalk_host_path
     kubernetes_var_pgsql_host_path            = var.kubernetes_var_pgsql_host_path
+    kubernetes_scoped_install                 = var.kubernetes_scoped_install
   }, var.additional_grains)
 }
 

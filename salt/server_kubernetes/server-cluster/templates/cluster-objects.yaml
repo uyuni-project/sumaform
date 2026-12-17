@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 SUSE LLC
+#
+# SPDX-License-Identifier: MIT
+
+# Applied by the admin when kubernetes_scoped_install is true: the installer's Role cannot create them.
+# Copied from server-selfsigned/templates/certificates.yaml, which skips them when scopedInstall is set.
+# Root issuer generating self-signed certificates
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: uyuni-root-issuer
+  namespace: {{ required "certManagerNamespace is needed!" .Values.certManagerNamespace }}
+  labels:
+    app.kubernetes.io/part-of: uyuni
+spec:
+  selfSigned: {}
+---
+# Certificate definition for the CA.
+# The self-signed issuer will create the uyuni-ca matching it
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: uyuni-ca
+  namespace: {{ required "certManagerNamespace is needed!" .Values.certManagerNamespace }}
+  labels:
+    app.kubernetes.io/part-of: uyuni
+spec:
+  isCA: true
+  subject:
+    countries: [{{ .Values.ssl.country }}]
+    provinces: [{{ .Values.ssl.province }}]
+    localities: [{{ .Values.ssl.locality }}]
+    organizations: [{{ .Values.ssl.org }}]
+    organizationalUnits: [{{ .Values.ssl.orgUnit }}]
+  emailAddresses:
+    - {{ .Values.ssl.email }}
+  commonName: {{ required "global.fqdn is required!" .Values.global.fqdn }}
+  dnsNames:
+    - {{ required "global.fqdn is required!" .Values.global.fqdn }}
+  secretName: uyuni-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: uyuni-root-issuer
+    kind: Issuer
+    group: cert-manager.io
+---
+# trust-manager bundle to create an uyuni-ca configmap from the uyuni-ca secret
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: uyuni-ca
+spec:
+  sources:
+    - secret:
+        name: "uyuni-ca"
+        key: "ca.crt"
+  target:
+    configMap:
+      key: "ca.crt"
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ required "serverNamespace is needed!" .Values.serverNamespace | quote }}
+---
+# trust-manager bundle to create a db-ca configmap from the uyuni-ca secret
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: db-ca
+spec:
+  sources:
+    - secret:
+        name: "uyuni-ca"
+        key: "ca.crt"
+  target:
+    configMap:
+      key: "ca.crt"
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ required "serverNamespace is needed!" .Values.serverNamespace | quote }}
+---
+# A cluster issuer is needed to generate certificates in the uyuni namespace
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: uyuni-issuer
+  labels:
+    app.kubernetes.io/part-of: uyuni
+spec:
+  ca:
+    secretName: uyuni-ca

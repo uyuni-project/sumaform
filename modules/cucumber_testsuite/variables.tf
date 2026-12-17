@@ -333,6 +333,12 @@ variable "kubernetes_var_pgsql_host_path" {
   default     = null
 }
 
+variable "kubernetes_scoped_install" {
+  description = "true to install MLM in-cluster as a ServiceAccount that only has a Role in the server namespace; the admin applies the cluster-level objects first. Can be set per host in host_settings. Ignored with an external cluster."
+  type        = bool
+  default     = false
+}
+
 variable "install_kubectl_helm" {
   description = "true to install kubectl and helm on the controller"
   default = false

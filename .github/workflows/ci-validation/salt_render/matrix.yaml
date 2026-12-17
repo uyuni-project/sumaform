@@ -19,6 +19,9 @@ roles:
   build_host: [sles15sp7, sles160, slmicro61]
   server_containerized: &container_hosts [slmicro61, slmicro62, sles15sp7, sles160, leap160, tumbleweed]
   proxy_containerized: *container_hosts
+  # RKE2 + Helm chart, in-cluster: the same hosts without and with kubernetes_scoped_install
+  server_kubernetes: &kubernetes_hosts [sles15sp7, slmicro62, tumbleweed, ubuntu2404]
+  server_kubernetes_scoped: *kubernetes_hosts
   # Deployed on Leap 16.0 by default (modules/controller, modules/mirror)
   controller: [leap160]
   mirror: [leap160]
@@ -114,6 +117,36 @@ role_grains:
     container_registry: containers.example.com
     container_runtime: podman
     provision: true
+  # The grains modules/server_kubernetes sets, as the states branch on them. server_kubernetes_scoped
+  # differs only in kubernetes_scoped_install, so the render diff shows what the toggle changes.
+  server_kubernetes: &server_kubernetes_grains
+    roles: [server_kubernetes]
+    kubernetes_scoped_install: false
+    server_namespace: uyuni
+    server_name: uyuni-server
+    cert_manager_namespace: cert-manager
+    cert_manager_version: v1.19.2
+    rke2_version: v1.35.4+rke2r1
+    helm_chart_name: server-helm
+    helm_chart_url: oci://registry.example.com/charts/multi-linux-manager
+    container_registry: containers.example.com
+    container_tag: latest
+    deploy_coco_attestation: true
+    deploy_saline: true
+    deploy_hub_api: true
+    deploy_tftp: true
+    kubernetes_storage_backend: local-path
+    kubernetes_storage_class: local-path
+    local_path_provisioner_path: /opt/local-path-provisioner
+    kubernetes_create_static_var_spacewalk_pv: true
+    kubernetes_create_static_var_pgsql_pv: true
+    repository_disk_size: 100
+    data_disk_device: vdb
+    database_disk_size: 50
+    second_data_disk_device: vdc
+  server_kubernetes_scoped:
+    <<: *server_kubernetes_grains
+    kubernetes_scoped_install: true
   controller:
     git_repo: https://github.com/uyuni-project/uyuni.git
     branch: master

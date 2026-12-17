@@ -1,0 +1,5 @@
+apiVersion: v2
+name: server-cluster
+description: Cluster-level objects (ClusterIssuer, Bundles, root Issuer, CA Certificate) of the self-signed server, applied by the admin.
+type: application
+version: 0.1.0

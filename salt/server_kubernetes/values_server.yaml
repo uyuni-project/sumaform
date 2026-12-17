@@ -38,6 +38,10 @@ ssl:
   org: "Example"
   orgUnit: "Test"
   email: "galaxy-noise@suse.de"
+{%- if scoped_install is defined %}
+scopedInstall: true
+serverNamespace: {{ server_namespace }}
+{%- endif %}
 
 certManagerNamespace: {{ cert_manager_namespace }}
 

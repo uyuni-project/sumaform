@@ -142,6 +142,8 @@ locals {
     host_key => lookup(var.host_settings[host_key], "kubernetes_var_spacewalk_host_path", var.kubernetes_var_spacewalk_host_path) if var.host_settings[host_key] != null }
   kubernetes_var_pgsql_host_path = { for host_key in local.hosts :
     host_key => lookup(var.host_settings[host_key], "kubernetes_var_pgsql_host_path", var.kubernetes_var_pgsql_host_path) if var.host_settings[host_key] != null }
+  kubernetes_scoped_install = { for host_key in local.hosts :
+    host_key => lookup(var.host_settings[host_key], "kubernetes_scoped_install", var.kubernetes_scoped_install) if var.host_settings[host_key] != null }
 
   minimal_configuration     = { hostname = local.server_full_name }
   server_configuration      = var.kubernetes ? (var.kubernetes_cluster_mode == "external" ? var.kubernetes_external_server_configuration : module.server_kubernetes[0].configuration) : module.server_containerized[0].configuration
@@ -277,6 +279,7 @@ module "server_kubernetes" {
   kubernetes_create_static_var_pgsql_pv     = lookup(local.kubernetes_create_static_var_pgsql_pv, "server_kubernetes", var.kubernetes_create_static_var_pgsql_pv)
   kubernetes_var_spacewalk_host_path        = lookup(local.kubernetes_var_spacewalk_host_path, "server_kubernetes", var.kubernetes_var_spacewalk_host_path)
   kubernetes_var_pgsql_host_path            = lookup(local.kubernetes_var_pgsql_host_path, "server_kubernetes", var.kubernetes_var_pgsql_host_path)
+  kubernetes_scoped_install                 = lookup(local.kubernetes_scoped_install, "server_kubernetes", var.kubernetes_scoped_install)
 }
 
 module "proxy_containerized" {
