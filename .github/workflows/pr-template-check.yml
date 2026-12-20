@@ -1,0 +1,36 @@
+name: PR template check
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sections:
+    name: Blast Radius and Testing sections are filled in
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check PR description
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Text under a "## <title>" heading, with HTML comments removed
+          section() {
+            printf "%s\n" "$BODY" | sed -e "s/<!--.*-->//" -e "/<!--/,/-->/d" \
+              | awk -v t="## $1" '{sub(/\r$/, "")} $0 == t {f=1; next} /^## /{f=0} f' | tr -d "[:space:]"
+          }
+          rc=0
+          for s in "Blast Radius" "Testing"; do
+            if [ -z "$(section "$s")" ]; then
+              echo "::error::Fill in the \"## $s\" section of the PR description."
+              rc=1
+            fi
+          done
+          exit $rc
