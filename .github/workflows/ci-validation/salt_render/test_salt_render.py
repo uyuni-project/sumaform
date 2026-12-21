@@ -31,7 +31,7 @@ class MatrixTest(unittest.TestCase):
         )
         self.assertEqual(set(matrix.ROLES),
                          {"minion", "evil_minion", "build_host", "server_containerized", "proxy_containerized",
-                          "controller", "mirror"})
+                          "server_kubernetes", "server_kubernetes_scoped", "controller", "mirror"})
         # Both are deployed on Leap 16.0 by default (modules/controller, modules/mirror)
         self.assertEqual((matrix.ROLES["controller"], matrix.ROLES["mirror"]), (["leap160"], ["leap160"]))
 
@@ -110,6 +110,15 @@ class MatrixTest(unittest.TestCase):
         minion = matrix.grains_for(matrix.Combination("head", "minion", "slmicro61"))
         self.assertEqual(server["container_runtime"], "podman")
         self.assertNotIn("container_runtime", minion)
+
+    def test_kubernetes_server_roles_differ_only_in_the_scoped_install(self):
+        plain = matrix.grains_for(matrix.Combination("head", "server_kubernetes", "sles15sp7"))
+        scoped = matrix.grains_for(matrix.Combination("head", "server_kubernetes_scoped", "sles15sp7"))
+        self.assertEqual((plain["roles"], scoped["roles"]), (["server_kubernetes"], ["server_kubernetes"]))
+        self.assertIs(plain["kubernetes_scoped_install"], False)
+        self.assertIs(scoped["kubernetes_scoped_install"], True)
+        differing = {key for key in plain if plain[key] != scoped[key]}
+        self.assertEqual(differing - {"hostname", "fqdn"}, {"kubernetes_scoped_install"})
 
 
 def fake_renderer(salt_dir, grains):

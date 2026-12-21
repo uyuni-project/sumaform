@@ -154,6 +154,13 @@ variable "java_debugging_on_rke2" {
   nullable    = false   # null (e.g. from test_environment) means the default
 }
 
+variable "kubernetes_scoped_install" {
+  description = "true to install MLM in-cluster as a ServiceAccount that only has a Role in the server namespace. The admin applies the cluster-level objects (server-cluster chart) and labels the namespace privileged first. Ignored when the server is installed on an external cluster."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "kubernetes_storage_backend" {
   description = "Storage backend for Kubernetes PVCs. local-path installs Rancher's local-path provisioner; external expects an existing StorageClass."
   default     = "local-path"

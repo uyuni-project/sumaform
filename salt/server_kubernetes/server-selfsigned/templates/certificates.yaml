@@ -2,7 +2,7 @@
 # SPDX-FileContributor: Cédric Bosdonnat
 #
 # SPDX-License-Identifier: MIT
-
+{{ if not .Values.scopedInstall }}
 # Root issuer generating self-signed certificates
 apiVersion: cert-manager.io/v1
 kind: Issuer
@@ -90,6 +90,7 @@ metadata:
 spec:
   ca:
     secretName: uyuni-ca
+{{ end -}}
 ---
 # Certificate for apache, using the CA issuer
 apiVersion: cert-manager.io/v1
