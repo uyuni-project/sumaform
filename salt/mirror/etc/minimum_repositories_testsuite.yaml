@@ -78,3 +78,49 @@ http:
 
   - url: http://dist.suse.de/ibs/SUSE/Updates/MultiLinuxManagerTools/SLE-12/x86_64/update/
     archs: [ x86_64 ]
+
+  # OS repositories of the non-PAYG SLES minions (salt/repos/os.sls)
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-SERVER/12-SP5/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-SERVER/12-SP5/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-SERVER/12-SP5-LTSS/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP4/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP4/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Product-SLES/15-SP4-LTSS/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP5/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP5/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Product-SLES/15-SP5-LTSS/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP6/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP6/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Product-SLES/15-SP6-LTSS/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Module-Basesystem/15-SP7/x86_64/product/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/SLE-Module-Basesystem/15-SP7/x86_64/update/
+    archs: [x86_64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/SLE-Product-SLES/16.0/x86_64/product/
+    archs: [x86_64]
