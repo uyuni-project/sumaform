@@ -146,7 +146,7 @@ install_gems_via_bundle:
 # Preserves JSON execution order, supports filter by passed/failed/skipped
 install_multiple_cucumber_html_reporter_via_npm:
   cmd.run:
-    - name: npm install multiple-cucumber-html-reporter@3.7.0 --save-dev
+    - name: npm install multiple-cucumber-html-reporter@4.7.1 --save-dev
     - require:
       - pkg: install_npm
 
