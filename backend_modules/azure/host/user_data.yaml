@@ -63,6 +63,15 @@ yum_repos:
     priority: 98
 
 packages: ["venv-salt-minion"]
+%{ if !public_instance ~}
+
+runcmd:
+  # WORKAROUND: RHEL denies root password logins by default and cloud-init does not change that.
+  # Named 01-* so it is read before the vendor drop-ins, as sshd keeps the first value it finds
+  - echo "PermitRootLogin yes" >> /etc/ssh/sshd_config.d/01-root.conf
+  - echo "PasswordAuthentication yes" >> /etc/ssh/sshd_config.d/01-root.conf
+  - systemctl restart sshd
+%{ endif ~}
 %{ else ~}
 # SUSE images: add the client tools repository and install venv-salt-minion from runcmd, as the AWS backend does:
 # cloud.cfg of the Leap 16 Azure image does not enable the zypper-add-repo module, so a `zypper:` block is ignored
