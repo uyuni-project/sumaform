@@ -30,52 +30,19 @@ runcmd:
 
 %{ endif ~}
 
-%{ if image == "sles15sp4o" || image == "sles15sp5o" || image == "sles15sp6o" || image == "sles15sp7o" ~}
+%{ if startswith(image, "sles") ~}
 runcmd:
-  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE15-Uyuni-Client-Tools/SLE_15/ temp_tools_repo
-  - zypper ref
-  - zypper in --allow-vendor-change --no-confirm venv-salt-minion
-  - zypper removerepo --all
-
-%{ endif ~}
-
-%{ if image == "sles15sp5-paygo" || image == "slesforsap15sp5-paygo" || image == "sles15sp6-paygo" || image == "sles15sp7-paygo" ~}
-runcmd:
-  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE15-Uyuni-Client-Tools/SLE_15/ temp_tools_pool_repo
+  # SLE version (12, 15, 16) selects the client tools repo
+  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE${sle_version}-Uyuni-Client-Tools/SLE_${sle_version}/ temp_tools_pool_repo
   - zypper ref
   - zypper in --allow-vendor-change --no-confirm venv-salt-minion
   - zypper removerepo temp_tools_pool_repo
-
+%{ if public_instance == "false" && !startswith(image, "sles12") ~}
+  # WORKAROUND: SLES cloud images may ship 51-permit-root-login.conf (prohibit-password), which wins over 50-cloud-init.conf; first value wins, so use a lower-numbered drop-in
+  - echo "PermitRootLogin yes" > /etc/ssh/sshd_config.d/00-root.conf
+  - echo "PasswordAuthentication yes" >> /etc/ssh/sshd_config.d/00-root.conf
+  - systemctl reload sshd
 %{ endif ~}
-
-%{ if image == "sles12sp5-paygo" ~}
-runcmd:
-  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE12-Uyuni-Client-Tools/SLE_12/ temp_tools_pool_repo
-  - zypper ref
-  - zypper in --allow-vendor-change --no-confirm venv-salt-minion
-  - zypper removerepo temp_tools_pool_repo
-
-%{ endif ~}
-
-%{ if image == "sles160-paygo" ~}
-runcmd:
-  - zypper addrepo -G -e http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE16-Uyuni-Client-Tools/SLE_16/ temp_tools_pool_repo
-  - zypper ref
-  - zypper in --allow-vendor-change --no-confirm venv-salt-minion
-  - zypper removerepo temp_tools_pool_repo
-
-%{ endif ~}
-
-%{ if image == "sles12sp5" ~}
-zypper:
-  repos:
-    - id: tools_pool_repo
-      baseurl: http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable:/SLE12-Uyuni-Client-Tools/SLE_12/
-      enabled: true
-      gpgcheck: false
-      name: tools_pool_repo
-
-packages: ["venv-salt-minion"]
 %{ endif ~}
 
 %{ if image == "rhel9" ~}

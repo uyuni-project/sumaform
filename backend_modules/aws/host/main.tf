@@ -56,9 +56,12 @@ locals {
   // manually provided AMIs for to-be-released images all start with 'ami-'
   combustion = contains(local.combustion_images, var.image) || substr(var.image, 0, 3) == "ami"
   sshd_config_root_d = can(regex("5[12]", var.image)) || substr(var.image, 0, 3) == "ami"
+  // SLE major version (12, 15, 16) of SLES images, empty for any other image
+  sle_version = try(regex("^sles(?:forsap)?([0-9]{2})", var.image)[0], "")
 
   user_data = templatefile("${path.module}/user_data.yaml", {
     image                    = var.image
+    sle_version              = local.sle_version
     public_instance          = tostring(local.provider_settings["public_instance"])
     mirror_url               = var.base_configuration["mirror"]
     install_salt_bundle      = var.install_salt_bundle
