@@ -19,3 +19,9 @@
 
   - url: http://dist.suse.de/ibs/SUSE/Updates/Multi-Linux-Manager-Server-SLE/5.2/aarch64/update/
     archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Products/MultiLinuxManagerTools/SLE-15/aarch64/product/
+    archs: [aarch64]
+
+  - url: http://dist.suse.de/ibs/SUSE/Updates/MultiLinuxManagerTools/SLE-15/aarch64/update/
+    archs: [aarch64]
